@@ -6,7 +6,7 @@ import getpass
 import os
 
 from .planstatus import active_plan
-from .state import counts_tokens, locked, read_json, session_tokens, write_json
+from .state import counts_tokens, is_copilot, locked, read_json, session_tokens, write_json
 from .teamfile import TIER_MODEL, load_team
 
 VERSION = 1
@@ -37,9 +37,10 @@ def branch(repo: str) -> str | None:
     return head[len(prefix):] if head.startswith(prefix) else None
 
 
-def _member(mid, name, role, model, run, runner: str, counted: bool) -> dict:
-    """tokens is null when the session's tool reports none (Copilot) or when the
-    member runs outside the host and never ran here as a sub-agent."""
+def _member(mid, name, role, model, run, runner: str, counted: bool,
+            copilot: bool = False) -> dict:
+    """tokens is null when the session's tool reports none or when the member
+    runs outside the host and never ran here as a sub-agent."""
     out = {"id": mid, "name": name, "role": role, "model": model, "runner": runner,
            "status": "idle", "task": None, "step": None, "started": None, "ended": None,
            "tokens": 0 if counted and runner == "host" else None, "transcript": None}
@@ -47,8 +48,8 @@ def _member(mid, name, role, model, run, runner: str, counted: bool) -> dict:
         for k in ("status", "task", "step", "started", "ended", "transcript"):
             out[k] = run.get(k)
         out["tokens"] = int(run.get("tokens") or 0) if counted else None
-    if not counted:
-        out["transcript"] = None  # Copilot transcript format is undocumented
+    if copilot or not counted:
+        out["transcript"] = None  # Copilot has no per-member transcript
     return out
 
 
@@ -59,6 +60,34 @@ def _merge_runs(runs: list[dict]) -> dict:
     shown = dict((live or runs)[-1])
     shown["tokens"] = sum(int(r.get("tokens") or 0) for r in runs)
     return shown
+
+
+def _copilot_tokens(s: dict, main_id: str) -> dict[str, int]:
+    """Copilot tokens per member id, from the session log sums by agentId.
+
+    The main agent ("" key) is the main member. A sub-agent run takes the sums
+    of its own agent id if the log has it; otherwise its member takes the sums
+    of log agents named like it (`subagent.started` agentName) that no run
+    claims by id. Each agentId is counted for one member at most."""
+    usage = s.get("copilot_usage")
+    usage = usage if isinstance(usage, dict) else {}
+    names = s.get("copilot_agents")
+    names = names if isinstance(names, dict) else {}
+    out = {main_id: int(usage.get("") or 0)}
+    claimed = {aid for aid in s["runs"] if aid in usage}
+    unmatched = set()
+    for aid, run in s["runs"].items():
+        mid = run.get("type") or "agent"
+        if aid in usage:
+            out[mid] = out.get(mid, 0) + int(usage[aid] or 0)
+        else:
+            unmatched.add(mid)
+    for mid in sorted(unmatched):
+        for aid, n in usage.items():
+            if aid and aid not in claimed and names.get(aid) == mid:
+                out[mid] = out.get(mid, 0) + int(n or 0)
+                claimed.add(aid)
+    return out
 
 
 def _members(s: dict, team) -> list[dict]:
@@ -75,17 +104,21 @@ def _members(s: dict, team) -> list[dict]:
         order.remove(main_id)
         order.insert(0, main_id)
     counted = counts_tokens(s)
+    copilot = is_copilot(s)
+    by_member = _copilot_tokens(s, main_id) if copilot else {}
     for mid in order:
         runs = by_type.get(mid)
         run = _merge_runs(runs) if runs else None
+        if run is not None and copilot:
+            run["tokens"] = by_member.get(mid, 0)
         m = known.get(mid)
         if m:
             runner = m.runner or "host"
             model = TIER_MODEL.get(m.tier) if runner == "host" and s.get("tool") != "copilot" else None
             out.append(_member(mid, m.name, m.role, model, run,
-                               runner, counted))
+                               runner, counted, copilot))
         else:
-            out.append(_member(mid, mid, "helper", None, run, "host", counted))
+            out.append(_member(mid, mid, "helper", None, run, "host", counted, copilot))
     return out
 
 

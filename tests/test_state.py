@@ -3,6 +3,7 @@ import os
 import shutil
 import tempfile
 import unittest
+from unittest import mock
 
 from teams.snapshot import build_snapshot
 from teams.state import normalize, record, state_dir
@@ -25,6 +26,12 @@ class StateBase(unittest.TestCase):
     def setUp(self):
         self.sdir = tempfile.mkdtemp(prefix="teams-state-")
         self.addCleanup(shutil.rmtree, self.sdir, True)
+        # Copilot session logs are read from $COPILOT_HOME: never the real ~/.copilot.
+        self.copilot_home = tempfile.mkdtemp(prefix="teams-copilot-")
+        self.addCleanup(shutil.rmtree, self.copilot_home, True)
+        env = mock.patch.dict(os.environ, {"COPILOT_HOME": self.copilot_home})
+        env.start()
+        self.addCleanup(env.stop)
 
     def repo(self, fixture="repo_ok"):
         repo = make_repo(fixture)
@@ -275,7 +282,121 @@ class TurnScopeTests(StateBase):
         self.assertEqual(s["main"]["turn_started_at"], NOW + 1000)
 
 
+ADA = "0b6f9e8a-3c1d-4f7a-9e2b-5a1c2d3e4f50"
+MAIN_TOKENS = 18877 + 198
+ADA_TOKENS = 13579 + 94
+
+
 class CopilotTests(StateBase):
+    def events(self, sid="c1", name="ada"):
+        """Copy the Copilot session log fixture to $COPILOT_HOME, sub-agent named `name`."""
+        d = os.path.join(self.copilot_home, "session-state", sid)
+        os.makedirs(d, exist_ok=True)
+        with open(os.path.join(FIXTURES, "copilot_events.jsonl"), encoding="utf-8") as f:
+            text = f.read().replace('"agentName": "ada"', '"agentName": "%s"' % name)
+        path = os.path.join(d, "events.jsonl")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+        return path
+
+    def snap_member(self, mid, now=NOW + 10_000):
+        t = build_snapshot(self.sdir, now)["teams"][0]
+        return t, next(m for m in t["members"] if m["id"] == mid)
+
+    def test_copilot_tokens_from_session_log(self):
+        repo = self.repo()
+        self.events()
+        self.replay_copilot(repo, COPILOT_RUN[:7])
+        s = self.session("c1")
+        self.assertEqual(s["copilot_usage"], {"": MAIN_TOKENS, ADA: ADA_TOKENS})
+        self.assertEqual(s["copilot_agents"], {ADA: "ada"})
+        t, borje = self.snap_member("borje")
+        self.assertEqual(t["tokens"], MAIN_TOKENS + ADA_TOKENS)
+        self.assertEqual(borje["tokens"], MAIN_TOKENS)
+        self.assertIsNone(borje["transcript"])
+        _, ulla = self.snap_member("ulla")  # ran as ca1, log names only "ada"
+        self.assertEqual(ulla["tokens"], 0)
+        self.assertIsNone(ulla["transcript"])
+        _, kim = self.snap_member("kim")
+        self.assertIsNone(kim["tokens"])
+
+    def test_copilot_sub_agent_tokens_by_agent_id(self):
+        repo = self.repo()
+        self.events()
+        for i, name in enumerate(COPILOT_RUN[:7]):
+            ev = payload(name, repo, payloads=COPILOT_PAYLOADS)
+            if "agent_id" in ev:
+                ev["agent_id"] = ADA
+            record(ev, NOW + i * 1000, self.sdir, tool="copilot")
+        _, ulla = self.snap_member("ulla")
+        self.assertEqual(ulla["tokens"], ADA_TOKENS)
+        t, borje = self.snap_member("borje")
+        self.assertEqual(borje["tokens"], MAIN_TOKENS)
+        self.assertEqual(t["tokens"], MAIN_TOKENS + ADA_TOKENS)
+
+    def test_copilot_sub_agent_tokens_by_name(self):
+        repo = self.repo()
+        self.events(name="ulla")
+        self.replay_copilot(repo, COPILOT_RUN[:7])
+        _, ulla = self.snap_member("ulla")
+        self.assertEqual(ulla["tokens"], ADA_TOKENS)
+        t, borje = self.snap_member("borje")
+        self.assertEqual(borje["tokens"], MAIN_TOKENS)
+        self.assertEqual(t["tokens"], MAIN_TOKENS + ADA_TOKENS)
+
+    def test_copilot_tokens_not_counted_twice(self):
+        repo = self.repo()
+        self.events(name="ulla")
+        self.replay_copilot(repo, COPILOT_RUN[:7])
+        # a second ulla run that the log does not know by id: still one share by name
+        record(payload("04_subagent_start", repo, payloads=COPILOT_PAYLOADS, agent_id="ca2"),
+               NOW + 8000, self.sdir, tool="copilot")
+        t, ulla = self.snap_member("ulla")
+        self.assertEqual(ulla["tokens"], ADA_TOKENS)
+        self.assertEqual(t["tokens"], MAIN_TOKENS + ADA_TOKENS)
+
+    def test_copilot_recount_throttle_and_cursor(self):
+        repo = self.repo()
+        path = self.events()
+        self.replay_copilot(repo, COPILOT_RUN[:3])  # PreToolUse at NOW+2000 counts
+        self.assertEqual(self.session("c1")["copilot_usage"][""], MAIN_TOKENS)
+        with open(path, "a", encoding="utf-8") as f:
+            f.write('{"type": "session.usage_record", "data": {"usage": '
+                    '{"inputTokens": 10, "outputTokens": 5, "cacheReadTokens": 4}}}\n')
+        tool = payload("03_pre_tool_bash", repo, payloads=COPILOT_PAYLOADS)
+        record(tool, NOW + 10_000, self.sdir, tool="copilot")  # within 15 s: no recount
+        self.assertEqual(self.session("c1")["copilot_usage"][""], MAIN_TOKENS)
+        record(tool, NOW + 17_000, self.sdir, tool="copilot")  # 15 s later: recount
+        self.assertEqual(self.session("c1")["copilot_usage"][""], MAIN_TOKENS + 11)
+        record(payload("07_stop", repo, payloads=COPILOT_PAYLOADS), NOW + 18_000, self.sdir,
+               tool="copilot")  # Stop always recounts; nothing new, nothing counted twice
+        s = self.session("c1")
+        self.assertEqual(s["copilot_usage"], {"": MAIN_TOKENS + 11, ADA: ADA_TOKENS})
+        self.assertEqual(s["copilot_cursor"]["offset"], os.path.getsize(path))
+
+    def test_copilot_missing_log(self):
+        repo = self.repo()
+        self.replay_copilot(repo)
+        s = self.session("c1")
+        self.assertEqual((s["copilot_usage"], s["copilot_agents"]), ({}, {}))
+        t, borje = self.snap_member("borje")
+        self.assertEqual((t["tokens"], borje["tokens"]), (0, 0))
+
+    def test_copilot_home_default(self):
+        from teams.state import copilot_events_path
+        with mock.patch.dict(os.environ, {"COPILOT_HOME": ""}):
+            self.assertEqual(copilot_events_path("c1"), os.path.expanduser(
+                "~/.copilot/session-state/c1/events.jsonl"))
+        self.assertEqual(copilot_events_path("c1"), os.path.join(
+            self.copilot_home, "session-state", "c1", "events.jsonl"))
+        for bad in ("..", ".", "a/b", "", "x" * 200):
+            self.assertIsNone(copilot_events_path(bad))
+
+    def test_claude_session_has_no_copilot_counts(self):
+        repo = self.repo()
+        self.replay(repo, FULL_RUN[:7])
+        self.assertNotIn("copilot_usage", self.session())
+
     def replay_copilot(self, repo, names=COPILOT_RUN, start=NOW):
         for i, name in enumerate(names):
             ev = payload(name, repo, payloads=COPILOT_PAYLOADS)
@@ -306,16 +427,19 @@ class CopilotTests(StateBase):
         t = build_snapshot(self.sdir, NOW + 10_000)["teams"][0]
         self.assertEqual(t["tool"], "copilot")
         self.assertEqual(t["kind"], "team")
-        self.assertIsNone(t["tokens"])
+        # no session log in $COPILOT_HOME: tokens count as 0, like Claude without usage
+        self.assertEqual(t["tokens"], 0)
         borje = next(m for m in t["members"] if m["id"] == "borje")
         self.assertEqual((borje["name"], borje["status"]), ("Börje", "waiting"))
-        self.assertIsNone(borje["tokens"])
+        self.assertEqual(borje["tokens"], 0)
         self.assertIsNone(borje["transcript"])
         self.assertNotIn("main", [m["id"] for m in t["members"]])
         ulla = next(m for m in t["members"] if m["id"] == "ulla")
         self.assertEqual(ulla["status"], "done")
-        for m in t["members"]:
-            self.assertIsNone(m["tokens"], m["id"])
+        self.assertEqual(ulla["tokens"], 0)
+        self.assertIsNone(ulla["transcript"])
+        kim = next(m for m in t["members"] if m["id"] == "kim")
+        self.assertIsNone(kim["tokens"])
 
     def test_copilot_session_end(self):
         repo = self.repo()
@@ -324,8 +448,9 @@ class CopilotTests(StateBase):
         self.assertEqual(s["ended"], NOW + 7000)
         self.assertEqual(s["main"]["status"], "done")
 
-    def test_copilot_history_tokens_null(self):
+    def test_copilot_history_tokens(self):
         repo = self.repo()
+        self.events()
         self.replay_copilot(repo, COPILOT_RUN[:6])
         with open(os.path.join(repo, "docs", "plans", "2026-12-11-daily-limit.md"), "w") as f:
             f.write(DONE_PLAN)
@@ -334,7 +459,7 @@ class CopilotTests(StateBase):
         with open(os.path.join(self.sdir, "history.json"), encoding="utf-8") as f:
             hist = json.load(f)
         self.assertEqual(len(hist), 1)
-        self.assertIsNone(hist[0]["tokens"])
+        self.assertEqual(hist[0]["tokens"], MAIN_TOKENS + ADA_TOKENS)
 
     def test_claude_session_tool(self):
         repo = self.repo()
