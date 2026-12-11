@@ -1,0 +1,37 @@
+#!/usr/bin/env python3
+"""team.py: check a project's team file, or print the plugin base version."""
+import argparse
+import json
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "lib"))
+
+from teams.teamfile import check_team, find_repo_root  # noqa: E402
+
+
+def main(argv=None) -> int:
+    p = argparse.ArgumentParser(prog="team.py")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    c = sub.add_parser("check", help="validate .claude/team.toml")
+    c.add_argument("repo", nargs="?", default=".")
+    sub.add_parser("base-version", help="print the plugin version")
+    args = p.parse_args(argv)
+
+    if args.cmd == "base-version":
+        with open(os.path.join(HERE, "..", ".claude-plugin", "plugin.json"), encoding="utf-8") as f:
+            print(json.load(f)["version"])
+        return 0
+
+    repo = find_repo_root(args.repo) or os.path.abspath(args.repo)
+    problems = check_team(repo)
+    if problems:
+        print("\n".join(problems))
+        return 1
+    print("ok")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,16 @@
+base_version = "0.1.0"
+project = "demo"
+finish = "auto"
+plans_dir = "docs/plans"
+
+[[member]]
+id = "borje"
+name = "Börje"
+role = "leader"
+model = "opus"
+
+[[member]]
+id = "ulla"
+name = "Ulla"
+role = "leader"
+model = "sonnet"
