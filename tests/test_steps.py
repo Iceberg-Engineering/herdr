@@ -23,3 +23,17 @@ class StepTests(unittest.TestCase):
         s = describe_step("Bash", {"command": "x" * 200})
         self.assertEqual(len(s), 60)
         self.assertTrue(s.endswith("…"))
+
+    def test_malformed_inputs_never_raise(self):
+        cases = [
+            ("Bash", "oops"), ("Bash", ["x"]), ("Edit", {"file_path": None}),
+            ("Read", {"file_path": 5}), ("Edit", {"notebook_path": ["a"]}),
+            ("Grep", {"pattern": None}), ("Agent", {"subagent_type": None}),
+            ("WebFetch", {"url": "http://["}), ("WebFetch", {"url": 7}),
+            ("WebSearch", {"query": None}), ("Bash", {"command": None}),
+            (None, {}), (None, None), ("Bash", None),
+        ]
+        for name, inp in cases:
+            out = describe_step(name, inp)
+            self.assertIsInstance(out, str)
+            self.assertLessEqual(len(out), 60)
