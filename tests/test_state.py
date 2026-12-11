@@ -5,7 +5,7 @@ import tempfile
 import unittest
 
 from teams.state import record, state_dir
-from tests.helpers import FULL_RUN, make_repo, payload
+from tests.helpers import FIXTURES, FULL_RUN, make_repo, payload
 
 NOW = 1_800_000_000_000
 
@@ -124,6 +124,115 @@ class RecordTests(StateBase):
         self.addCleanup(shutil.rmtree, d, True)
         self.assertTrue(record(payload("07_stop", repo, cwd=d), NOW + 1000, self.sdir))
         self.assertEqual(self.session()["last_event"], NOW + 1000)
+
+
+class LiveTokenTests(StateBase):
+    def test_sub_agent_tokens_live_before_stop(self):
+        repo = self.repo()
+        tdir = tempfile.mkdtemp(prefix="teams-proj-")
+        self.addCleanup(shutil.rmtree, tdir, True)
+        main_tp = os.path.join(tdir, "s1.jsonl")
+        shutil.copy(os.path.join(FIXTURES, "transcripts", "main.jsonl"), main_tp)
+        sub = os.path.join(tdir, "s1", "subagents", "agent-a1.jsonl")
+        os.makedirs(os.path.dirname(sub))
+        shutil.copy(os.path.join(FIXTURES, "transcripts", "basic.jsonl"), sub)
+        for i, name in enumerate(FULL_RUN[:5]):
+            record(payload(name, repo, transcript_path=main_tp), NOW + i * 1000, self.sdir)
+        run = self.session()["runs"]["a1"]
+        self.assertEqual(run["transcript"], sub)
+        self.assertEqual(run["status"], "working")
+        self.assertEqual(run["tokens"], 38)
+
+    def test_sub_agent_recount_throttled(self):
+        repo = self.repo()
+        tdir = tempfile.mkdtemp(prefix="teams-proj-")
+        self.addCleanup(shutil.rmtree, tdir, True)
+        main_tp = os.path.join(tdir, "s1.jsonl")
+        sub = os.path.join(tdir, "s1", "subagents", "agent-a1.jsonl")
+        os.makedirs(os.path.dirname(sub))
+        shutil.copy(os.path.join(FIXTURES, "transcripts", "basic.jsonl"), sub)
+        for i, name in enumerate(FULL_RUN[:5]):
+            record(payload(name, repo, transcript_path=main_tp), NOW + i * 1000, self.sdir)
+        with open(sub, "a") as f:
+            f.write('{"type": "assistant", "message": {"id": "msg_9", "usage": '
+                    '{"input_tokens": 100, "output_tokens": 0}}}\n')
+        bash = payload("05_pre_tool_bash_a1", repo, transcript_path=main_tp)
+        record(bash, NOW + 5000, self.sdir)
+        self.assertEqual(self.session()["runs"]["a1"]["tokens"], 38)
+        record(bash, NOW + 4000 + 15_000, self.sdir)
+        self.assertEqual(self.session()["runs"]["a1"]["tokens"], 138)
+
+
+class OutOfOrderTests(StateBase):
+    def test_late_pre_tool_use_after_subagent_stop(self):
+        repo = self.repo()
+        for i, name in enumerate(["01_session_start", "02_user_prompt", "03_pre_tool_agent",
+                                  "04_subagent_start", "06_subagent_stop",
+                                  "05_pre_tool_bash_a1"]):
+            record(payload(name, repo), NOW + i * 1000, self.sdir)
+        run = self.session()["runs"]["a1"]
+        self.assertEqual(run["status"], "done")
+        self.assertEqual(run["ended"], NOW + 4000)
+
+    def test_late_pre_tool_use_keeps_single_done_run(self):
+        repo = self.repo()
+        self.replay(repo, FULL_RUN[:6])
+        record(payload("05_pre_tool_bash_a1", repo), NOW + 9000, self.sdir)
+        self.assertEqual(list(self.session()["runs"]), ["a1"])
+        self.assertEqual(self.session()["runs"]["a1"]["status"], "done")
+
+    def test_older_main_event_does_not_override_stop(self):
+        repo = self.repo()
+        self.replay(repo, FULL_RUN[:2])
+        record(payload("07_stop", repo), NOW + 10_000, self.sdir)
+        late = payload("05_pre_tool_bash_a1", repo)
+        del late["agent_id"]
+        late["agent_type"] = "borje"
+        record(late, NOW + 9000, self.sdir)
+        self.assertEqual(self.session()["main"]["status"], "waiting")
+
+    def test_newer_main_event_still_applies(self):
+        repo = self.repo()
+        self.replay(repo, FULL_RUN[:2])
+        record(payload("07_stop", repo), NOW + 10_000, self.sdir)
+        record(payload("02_user_prompt", repo), NOW + 11_000, self.sdir)
+        self.assertEqual(self.session()["main"]["status"], "working")
+
+
+class PendingTests(StateBase):
+    def test_subagent_start_before_agent_pre_tool_use(self):
+        repo = self.repo()
+        for i, name in enumerate(["01_session_start", "02_user_prompt",
+                                  "04_subagent_start", "03_pre_tool_agent"]):
+            record(payload(name, repo), NOW + i * 1000, self.sdir)
+        s = self.session()
+        self.assertEqual(s["runs"]["a1"]["task"], "USB pin budget")
+        self.assertEqual(s["pending"], [])
+
+    def test_missing_subagent_type_matches_general_purpose(self):
+        repo = self.repo()
+        self.replay(repo, FULL_RUN[:2])
+        record(payload("03_pre_tool_agent", repo,
+                       tool_input={"description": "look around", "prompt": "x"}),
+               NOW + 3000, self.sdir)
+        record(payload("04_subagent_start", repo, agent_id="g1", agent_type="general-purpose"),
+               NOW + 4000, self.sdir)
+        s = self.session()
+        self.assertEqual(s["runs"]["g1"]["task"], "look around")
+        self.assertEqual(s["pending"], [])
+
+    def test_pending_cleared_on_stop(self):
+        repo = self.repo()
+        self.replay(repo, FULL_RUN[:3])
+        self.assertEqual(len(self.session()["pending"]), 1)
+        record(payload("07_stop", repo), NOW + 5000, self.sdir)
+        self.assertEqual(self.session()["pending"], [])
+
+    def test_pending_cleared_on_user_prompt(self):
+        repo = self.repo()
+        self.replay(repo, FULL_RUN[:3])
+        record(payload("02_user_prompt", repo), NOW + 5000, self.sdir)
+        self.assertEqual(self.session()["pending"], [])
 
 
 if __name__ == "__main__":

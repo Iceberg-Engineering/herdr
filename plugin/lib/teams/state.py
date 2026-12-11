@@ -25,6 +25,7 @@ LEADER = "borje"
 RECOUNT_MS = 15_000
 SID_RE = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 AGENT_TOOLS = ("Agent", "Task")
+DEFAULT_SUBAGENT = "general-purpose"
 
 
 def state_dir() -> str:
@@ -72,7 +73,18 @@ def session_path(sdir: str, sid: str) -> str:
 def _run(now_ms: int, status: str, transcript=None) -> dict:
     return {"status": status, "task": None, "step": None, "started": now_ms, "ended": None,
             "tokens": 0, "transcript": transcript, "cursor": {"offset": 0, "last_id": ""},
-            "counted_at": None}
+            "counted_at": None, "status_at": now_ms}
+
+
+def _set_status(run: dict, status: str, now_ms: int) -> None:
+    """Async hooks can arrive out of order: a finished run stays finished, and an
+    event older than the run's last status change does not override it."""
+    if run.get("ended") is not None:
+        return
+    if now_ms < int(run.get("status_at") or 0):
+        return
+    run["status"] = status
+    run["status_at"] = now_ms
 
 
 def _new_session(sid: str, repo: str, now_ms: int) -> dict:
@@ -100,13 +112,34 @@ def session_tokens(s: dict) -> int:
         int(r.get("tokens") or 0) for r in s["runs"].values())
 
 
-def _sub_run(s: dict, aid: str, atype, now_ms: int) -> dict:
+def _subagent_transcript(s: dict, ev: dict, aid: str) -> str | None:
+    """Where Claude Code writes a sub-agent's transcript while it runs."""
+    tp = ev.get("transcript_path")
+    if not isinstance(tp, str) or not tp:
+        tp = s["main"].get("transcript")
+    if not isinstance(tp, str) or not tp:
+        return None
+    return os.path.join(os.path.dirname(tp), s["session_id"], "subagents", f"agent-{aid}.jsonl")
+
+
+def _sub_run(s: dict, aid: str, atype, now_ms: int, ev: dict) -> dict:
     run = s["runs"].get(aid)
     if run is None:
-        run = _run(now_ms, "working")
+        run = _run(now_ms, "working", _subagent_transcript(s, ev, aid))
         run["type"] = atype if isinstance(atype, str) and atype else "agent"
         s["runs"][aid] = run
     return run
+
+
+def _fill_task(s: dict, stype: str, description) -> bool:
+    """Give an Agent call's description to the oldest running run of that type
+    still without a task (its SubagentStart was processed first)."""
+    waiting = [r for r in s["runs"].values()
+               if r.get("type") == stype and r.get("task") is None and r.get("ended") is None]
+    if not waiting:
+        return False
+    min(waiting, key=lambda r: r.get("started") or 0)["task"] = description or None
+    return True
 
 
 def _take_pending(s: dict, atype) -> str | None:
@@ -167,32 +200,39 @@ def _apply(sdir: str, s: dict, ev: dict, now_ms: int) -> None:
             s["plan"] = found[0]
 
     if name == "SessionStart":
-        main["status"] = "waiting"
+        _set_status(main, "waiting", now_ms)
     elif name == "UserPromptSubmit":
-        main["status"] = "working"
+        _set_status(main, "working", now_ms)
+        s["pending"] = []
     elif name == "PreToolUse":
         tool = ev.get("tool_name")
         tool = tool if isinstance(tool, str) else ""
         inp = ev.get("tool_input")
         inp = inp if isinstance(inp, dict) else {}
-        target = _sub_run(s, aid, atype, now_ms) if aid else main
-        target["status"] = "working"
-        target["step"] = describe_step(tool, inp)
+        target = _sub_run(s, aid, atype, now_ms, ev) if aid else main
+        if target.get("ended") is None and now_ms >= int(target.get("status_at") or 0):
+            _set_status(target, "working", now_ms)
+            target["step"] = describe_step(tool, inp)
         if aid is None and tool in AGENT_TOOLS:
-            s["pending"].append({"tool_use_id": ev.get("tool_use_id"),
-                                 "subagent_type": inp.get("subagent_type"),
-                                 "description": inp.get("description")})
-        counted = main.get("counted_at")
+            stype = inp.get("subagent_type")
+            stype = stype if isinstance(stype, str) and stype else DEFAULT_SUBAGENT
+            if not _fill_task(s, stype, inp.get("description")):
+                s["pending"].append({"tool_use_id": ev.get("tool_use_id"),
+                                     "subagent_type": stype,
+                                     "description": inp.get("description")})
+        counted = target.get("counted_at")
         if counted is None or now_ms - counted >= RECOUNT_MS:
-            _recount(main, now_ms)
+            _recount(target, now_ms)
     elif name == "SubagentStart" and aid:
-        run = _sub_run(s, aid, atype, now_ms)
+        run = _sub_run(s, aid, atype, now_ms, ev)
         if run.get("task") is None:
             run["task"] = _take_pending(s, atype)
     elif name == "SubagentStop" and aid:
-        run = _sub_run(s, aid, atype, now_ms)
-        run["status"] = "done"
-        run["ended"] = now_ms
+        run = _sub_run(s, aid, atype, now_ms, ev)
+        if run.get("ended") is None:
+            run["status"] = "done"
+            run["status_at"] = now_ms
+            run["ended"] = now_ms
         tp = ev.get("agent_transcript_path")
         if isinstance(tp, str) and tp:
             if tp != run.get("transcript"):
@@ -201,18 +241,20 @@ def _apply(sdir: str, s: dict, ev: dict, now_ms: int) -> None:
             run["transcript"] = tp
         _recount(run, now_ms)
     elif name == "Stop":
-        main["status"] = "waiting"
+        _set_status(main, "waiting", now_ms)
+        s["pending"] = []
         _recount(main, now_ms)
         _append_history(sdir, s, now_ms)
     elif name == "Notification":
         target = s["runs"].get(aid) if aid else None
-        (target or main)["status"] = "waiting"
+        _set_status(target or main, "waiting", now_ms)
     elif name == "SessionEnd":
         s["ended"] = now_ms
         _recount(main, now_ms)
         for run in [main, *s["runs"].values()]:
-            if run["status"] != "done":
+            if run.get("ended") is None:
                 run["status"] = "done"
+                run["status_at"] = now_ms
                 run["ended"] = now_ms
 
 
