@@ -50,6 +50,13 @@ class TeamFileTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             self.assertIsNone(find_repo_root(d))
 
+    def test_unreadable_agent_file_reported(self):
+        repo = self.repo("repo_ok")
+        with open(os.path.join(repo, ".claude", "agents", "ulla.md"), "wb") as f:
+            f.write(b"\xff\xfe\x80bad")
+        problems = check_team(repo)
+        self.assertTrue(any("cannot read" in p for p in problems), problems)
+
     def test_cli_exit_codes(self):
         script = os.path.join(ROOT, "plugin", "bin", "team.py")
         ok = subprocess.run([sys.executable, "-I", script, "check", self.repo("repo_ok")],

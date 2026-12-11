@@ -159,8 +159,12 @@ def check_team(repo: str) -> list[str]:
         if not os.path.isfile(apath):
             problems.append(f"{rel}: missing agent file for member {m.id}")
             continue
-        with open(apath, encoding="utf-8") as f:
-            text = f.read()
+        try:
+            with open(apath, encoding="utf-8") as f:
+                text = f.read()
+        except (OSError, UnicodeDecodeError) as e:
+            problems.append(f"{rel}: cannot read: {e}")
+            continue
         fm = parse_front_matter(text)
         if fm.get("name") != m.id:
             problems.append(f"{rel}: front matter name must be {m.id!r}, got {fm.get('name')!r}")
@@ -190,3 +194,40 @@ def check_team(repo: str) -> list[str]:
             problems.append(f"team.toml: duplicate check name {c.name!r}")
         names.add(c.name)
     return problems
+
+
+def _read_bytes(path: str) -> bytes | None:
+    try:
+        with open(path, "rb") as f:
+            return f.read()
+    except OSError:
+        return None
+
+
+def _settings_agent(repo: str):
+    raw = _read_bytes(os.path.join(repo, ".claude", "settings.json"))
+    if raw is None:
+        return None
+    try:
+        data = json.loads(raw.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        return None
+    return data.get("agent") if isinstance(data, dict) else None
+
+
+def _team_files(repo: str) -> list[str]:
+    out = [".claude/team.toml"]
+    adir = os.path.join(repo, ".claude", "agents")
+    if os.path.isdir(adir):
+        out += [f".claude/agents/{n}" for n in os.listdir(adir) if n.endswith(".md")]
+    return out
+
+
+def drift(repo_a: str, repo_b: str) -> list[str]:
+    """Relative paths whose team files differ or exist on one side only."""
+    rels = sorted(set(_team_files(repo_a)) | set(_team_files(repo_b)))
+    out = [r for r in rels
+           if _read_bytes(os.path.join(repo_a, r)) != _read_bytes(os.path.join(repo_b, r))]
+    if _settings_agent(repo_a) != _settings_agent(repo_b):
+        out.append(".claude/settings.json#agent")
+    return out

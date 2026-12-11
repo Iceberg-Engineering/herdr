@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""team.py: check a project's team file, or print the plugin base version."""
+"""team.py: check a project's team file, compare teams across repos, or print the plugin base version."""
 import argparse
 import json
 import os
@@ -8,7 +8,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "lib"))
 
-from teams.teamfile import check_team, find_repo_root  # noqa: E402
+from teams.teamfile import check_team, drift, find_repo_root  # noqa: E402
 
 
 def main(argv=None) -> int:
@@ -16,6 +16,9 @@ def main(argv=None) -> int:
     sub = p.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("check", help="validate .claude/team.toml")
     c.add_argument("repo", nargs="?", default=".")
+    d = sub.add_parser("drift", help="compare team files across two repos")
+    d.add_argument("repo_a")
+    d.add_argument("repo_b")
     sub.add_parser("base-version", help="print the plugin version")
     args = p.parse_args(argv)
 
@@ -23,6 +26,13 @@ def main(argv=None) -> int:
         with open(os.path.join(HERE, "..", ".claude-plugin", "plugin.json"), encoding="utf-8") as f:
             print(json.load(f)["version"])
         return 0
+
+    if args.cmd == "drift":
+        a = find_repo_root(args.repo_a) or os.path.abspath(args.repo_a)
+        b = find_repo_root(args.repo_b) or os.path.abspath(args.repo_b)
+        diffs = drift(a, b)
+        print("\n".join(diffs) if diffs else "same")
+        return 1 if diffs else 0
 
     repo = find_repo_root(args.repo) or os.path.abspath(args.repo)
     problems = check_team(repo)
