@@ -38,10 +38,10 @@ class SkillTests(unittest.TestCase):
                   "team.py drift", '"agent": "borje"', "git add -A", "greenfield"):
             self.assertIn(s, text)
 
-    def test_create_team_offers_gemini_reviewer(self):
+    def test_create_team_offers_antigravity_reviewer(self):
         text = read("create-team")
-        self.assertIn("command -v gemini", text)
-        self.assertIn('runner = "gemini"', text)
+        self.assertIn("command -v agy", text)
+        self.assertIn('runner = "antigravity"', text)
 
     def test_create_team_multi_repo_and_base(self):
         text = read("create-team")

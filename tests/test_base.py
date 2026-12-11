@@ -81,15 +81,23 @@ class BaseTemplateTests(unittest.TestCase):
             "--available-tools=view,glob,grep",
             "-C <worktree> --allow-all-tools",
             "a sub-agent of the tool you run in",
-            'cd <worktree> && gemini -p "Follow the brief on stdin and reply with your report." --approval-mode plan < <brief-file> > <report-file>',
-            'cd <worktree> && gemini -p "Follow the brief on stdin and reply with your report." --approval-mode auto_edit < <brief-file> > <report-file>',
+            'cd <worktree> && agy -p "$(cat <brief-file>)" --mode plan > <report-file>',
+            'cd <worktree> && agy -p "$(cat <brief-file>)" --mode accept-edits > <report-file>',
+            "prior interactive `agy` login",
         ]:
             self.assertIn(cmd, text, cmd)
         self.assertIn("may not be tracked", text)
-        self.assertIn("Only `codex` and `gemini` read a brief file", text)
+        self.assertIn("Only `codex` and `antigravity` read a brief file", text)
         self.assertIn("A checker reads a worktree of the change.", text)
         self.assertIn("git worktree add <worktree> <branch>", text)
         self.assertIn('-C <worktree> --available-tools=view,glob,grep', text)
+
+    def test_no_gemini_in_base_texts(self):
+        base = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "plugin", "base")
+        for root, _, files in os.walk(base):
+            for name in files:
+                with open(os.path.join(root, name), encoding="utf-8") as f:
+                    self.assertNotIn("gemini", f.read().lower(), name)
 
     def test_minor_fixes(self):
         text = read("members", "borje.md")
