@@ -314,13 +314,12 @@ Decisions:
   start is `copilot --agent borje` (or Copilot's repo-level default, if it
   has one), written in AGENTS.md.
 - **Runner per member.** `runner = "host"` (default): a sub-agent of the tool
-  Börje runs in. `runner = "codex" | "claude" | "copilot" | "gemini"`: Börje starts it
+  Börje runs in. `runner = "codex" | "claude" | "copilot" | "antigravity"`: Börje starts it
   from the shell in non-interactive mode (`codex exec`, `claude -p --agent
   <id>`, `copilot --agent <id> --prompt`), read-only for checkers, in its own
   worktree with write access for builders. The member's brief is the same
   text either way; the instruction file is passed or generated for that tool.
-  Amendment 2026-12-11: `gemini` is also a member runner (members only; Gemini
-  does not host teams).
+  Amendment 2026-12-11: `antigravity` (Google's `agy` CLI) is also a member runner (members only; it does not host teams). It replaced `gemini`, whose CLI Google no longer supports for coding.
 - **The base ships as two plugins** from the same `herdr` repo, sharing code
   and texts: a Claude Code plugin and a Copilot CLI plugin. Both provide
   `create team` / `update team` and the recorder hooks.
