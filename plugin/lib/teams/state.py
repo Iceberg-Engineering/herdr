@@ -1,5 +1,10 @@
 """Local team activity state, one JSON file per Claude Code or Copilot CLI session.
 
+Tokens come from Claude Code transcripts (one cursor per run) or, for Copilot,
+from the session log $COPILOT_HOME/session-state/<session>/events.jsonl (one
+cursor per session; sums kept by agentId in `copilot_usage`, "" = main agent,
+and sub-agent names in `copilot_agents`).
+
 Layout under state_dir():
   lock                     fcntl lock taken for every read-modify-write
   sessions/<session>.json  one session (see _new_session)
@@ -20,7 +25,7 @@ import time
 from .planstatus import active_plan, parse_plan_status
 from .steps import describe_step
 from .teamfile import find_repo_root, load_team
-from .tokens import Cursor, count_tokens
+from .tokens import Cursor, count_copilot_usage, count_tokens
 
 LEADER = "borje"
 RECOUNT_MS = 15_000
@@ -144,8 +149,24 @@ def normalize(event: dict, tool: str) -> dict:
 
 
 def counts_tokens(s: dict) -> bool:
-    """Token usage is read from Claude Code transcripts only."""
-    return s.get("tool", "claude") == "claude"
+    """Token usage is read for both tools: Claude Code transcripts and Copilot
+    CLI session logs."""
+    return s.get("tool", "claude") in TOOLS
+
+
+def is_copilot(s: dict) -> bool:
+    return s.get("tool") == "copilot"
+
+
+def copilot_home() -> str:
+    return os.environ.get("COPILOT_HOME") or os.path.expanduser("~/.copilot")
+
+
+def copilot_events_path(sid) -> str | None:
+    """Copilot CLI's session log for a session id; None for an unsafe id."""
+    if not isinstance(sid, str) or not SID_RE.match(sid) or sid in (".", ".."):
+        return None
+    return os.path.join(copilot_home(), "session-state", sid, "events.jsonl")
 
 
 def _new_session(sid: str, repo: str, now_ms: int, tool: str = "claude") -> dict:
@@ -154,14 +175,50 @@ def _new_session(sid: str, repo: str, now_ms: int, tool: str = "claude") -> dict
     # A Copilot session is only created in a team repo and its root events carry
     # no agent type: its main agent is the leader.
     leader = tool == "copilot"
-    return {"session_id": sid, "tool": tool, "repo": repo, "project": project,
-            "main_type": LEADER if leader else None,
-            "kind": "team" if leader else "session", "started_by": getpass.getuser(), "started": now_ms,
-            "last_event": now_ms, "ended": None, "plan": None,
-            "main": _run(now_ms, "waiting"), "runs": {}, "pending": []}
+    s = {"session_id": sid, "tool": tool, "repo": repo, "project": project,
+         "main_type": LEADER if leader else None,
+         "kind": "team" if leader else "session", "started_by": getpass.getuser(), "started": now_ms,
+         "last_event": now_ms, "ended": None, "plan": None,
+         "main": _run(now_ms, "waiting"), "runs": {}, "pending": []}
+    if leader:
+        s.update(_copilot_counts())
+    return s
+
+
+def _copilot_counts() -> dict:
+    return {"copilot_usage": {}, "copilot_agents": {},
+            "copilot_cursor": {"offset": 0, "last_id": ""}, "copilot_counted_at": None}
+
+
+def _counted_at(s: dict, run: dict):
+    """When the tokens a recount would refresh were last counted: per run for
+    Claude, per session for Copilot (one log for the whole session)."""
+    return s.get("copilot_counted_at") if is_copilot(s) else run.get("counted_at")
+
+
+def _recount_copilot(s: dict, now_ms: int) -> None:
+    path = copilot_events_path(s.get("session_id"))
+    if path is None:
+        return
+    for k in ("copilot_usage", "copilot_agents"):
+        if not isinstance(s.get(k), dict):
+            s[k] = {}
+    c = s.get("copilot_cursor")
+    c = c if isinstance(c, dict) else {}
+    added, names, cur = count_copilot_usage(path, Cursor(int(c.get("offset", 0)), ""))
+    usage = s["copilot_usage"]
+    for aid, n in added.items():
+        key = aid or ""
+        usage[key] = int(usage.get(key) or 0) + n
+    s["copilot_agents"].update(names)
+    s["copilot_cursor"] = {"offset": cur.offset, "last_id": ""}
+    s["copilot_counted_at"] = now_ms
 
 
 def _recount(s: dict, run: dict, now_ms: int) -> None:
+    if is_copilot(s):
+        _recount_copilot(s, now_ms)
+        return
     if not counts_tokens(s):
         return
     path = run.get("transcript")
@@ -177,13 +234,16 @@ def _recount(s: dict, run: dict, now_ms: int) -> None:
 def session_tokens(s: dict) -> int | None:
     if not counts_tokens(s):
         return None
+    if is_copilot(s):
+        usage = s.get("copilot_usage")
+        return sum(int(v or 0) for v in usage.values()) if isinstance(usage, dict) else 0
     return int(s["main"].get("tokens") or 0) + sum(
         int(r.get("tokens") or 0) for r in s["runs"].values())
 
 
 def _subagent_transcript(s: dict, ev: dict, aid: str) -> str | None:
     """Where Claude Code writes a sub-agent's transcript while it runs. Claude only."""
-    if not counts_tokens(s):
+    if is_copilot(s):
         return None
     tp = ev.get("transcript_path")
     if not isinstance(tp, str) or not tp:
@@ -296,7 +356,7 @@ def _apply(sdir: str, s: dict, ev: dict, now_ms: int) -> None:
                 s["pending"].append({"tool_use_id": ev.get("tool_use_id"),
                                      "subagent_type": stype,
                                      "description": inp.get("description")})
-        counted = target.get("counted_at")
+        counted = _counted_at(s, target)
         if counted is None or now_ms - counted >= RECOUNT_MS:
             _recount(s, target, now_ms)
     elif name == "SubagentStart" and aid:
