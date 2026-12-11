@@ -2,6 +2,8 @@
 
 Run these steps on the machine with Copilot CLI and fill in each `Result:` line (ok / failed / what you saw). Do not paste repo content or secrets. Needs `python3` 3.11+ and `jq` (install: `sudo apt install jq`, `brew install jq`, or your package manager).
 
+Install Copilot CLI with npm (`npm install -g @github/copilot`) or GitHub's installer, not as a snap. In testing, Copilot CLI installed as a snap did not run the plugin's hooks (it is sandboxed): no session was recorded. Check with `command -v copilot`; a path under `/snap/` means the snap.
+
 State dir used below: `~/.local/state/herdr-teams` (or `$XDG_STATE_HOME/herdr-teams`).
 
 ## 1. Install the plugin
@@ -115,18 +117,15 @@ You should see that member (with its task) in the team, running or done.
 
 Result:
 
-## 8. Token data in session logs
+## 8. Tokens
 
-Find the newest session and list field names only, not content:
+The recorder reads Copilot's token usage from its session log, `~/.copilot/session-state/<session_id>/events.jsonl` (`session.usage_record` events; `$COPILOT_HOME` instead of `~/.copilot` when set). After the sub-agent run in step 7 and one more prompt:
 
 ```
-d=$(ls -dt ~/.copilot/session-state/*/ | head -1); basename "$d"
-jq -r 'paths | map(tostring) | join(".")' "$d/events.jsonl" | sed -E 's/\.[0-9]+(\.|$)/.N\1/g' | sort -u | head -200
-jq -r '.type // .event // empty' "$d/events.jsonl" | sort | uniq -c
-grep -o -i '"[a-z_]*token[a-z_]*"' "$d/events.jsonl" | sort | uniq -c
+jq '[.teams[] | select(.tool == "copilot") | {tokens, members: [.members[] | {id, tokens}]}]' ~/.local/state/herdr-teams/status.json
 ```
 
-Paste the output of these (field and event names only). Skim it before sending: if anything looks like content (a path, name or text rather than a field name), remove it. Also note if `/usage` in the session shows token totals.
+You should see the team's `tokens` as a number above 0 (not `null`), `borje` with a number above 0, and the member from step 7 with a number (above 0 once its usage is in the log). Members that never ran show `0`, or `null` for members on another runner. Also note if `/usage` in the session shows similar totals.
 
 Result:
 

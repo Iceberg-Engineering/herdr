@@ -38,6 +38,12 @@ class SkillTests(unittest.TestCase):
                   "team.py drift", '"agent": "borje"', "git add -A", "greenfield"):
             self.assertIn(s, text)
 
+    def test_create_team_checks_git_repo(self):
+        text = read("create-team")
+        self.assertIn("git rev-parse --show-toplevel", text)
+        self.assertIn("git init", text)
+        self.assertLess(text.index("git rev-parse --show-toplevel"), text.index("## 1. Read the repo"))
+
     def test_create_team_offers_antigravity_reviewer(self):
         text = read("create-team")
         self.assertIn("command -v agy", text)

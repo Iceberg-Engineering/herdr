@@ -35,6 +35,8 @@ copilot plugin install Iceberg-Engineering/herdr:plugin
 
 Uninstall: `copilot plugin uninstall teams`
 
+Install Copilot CLI itself with npm (`npm install -g @github/copilot`) or GitHub's installer, not as a snap: in testing, Copilot CLI installed as a snap did not run the plugin's hooks (it is sandboxed), so no team activity was recorded.
+
 The Copilot manifest is `plugin/plugin.json`, with hooks in `plugin/copilot-hooks.json`. The Claude hooks are in `plugin/hooks/hooks.json`.
 
 ## Use
@@ -52,6 +54,8 @@ Start a team:
 ## State
 
 The hooks record team activity under `$XDG_STATE_HOME/herdr-teams`, or `~/.local/state/herdr-teams` when that is unset. `status.json` there is the snapshot for the Herdr strip. Delete the directory to reset.
+
+Tokens count input, cache writes and output, not cache reads. Claude Code tokens are read from the session transcripts. Copilot CLI tokens are read from Copilot's session log, `~/.copilot/session-state/<session>/events.jsonl` (`$COPILOT_HOME` instead of `~/.copilot` when set): Börje gets the main agent's usage, each member the usage of its sub-agent runs.
 
 ## Releases
 

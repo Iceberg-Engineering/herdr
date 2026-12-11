@@ -2,6 +2,10 @@
 
 Every plugin release adds an entry here, even a one-line "No base changes." entry; the top heading must equal the plugin version.
 
+## 0.1.2
+
+No base changes. Copilot CLI teams now show tokens, read from Copilot's session log (`session-state/<session_id>/events.jsonl`); `create-team` first checks that the folder is a git repo and offers `git init`.
+
 ## 0.1.1
 
 The `gemini` runner is removed (Google no longer supports Gemini CLI for coding). A team with `runner = "gemini"` must change it to `antigravity` (needs `agy`, logged in) or `host`, otherwise `team.py check` fails. New runner `antigravity` (Google's `agy` CLI) with its commands in Börje's text: checker with `--mode plan`, builder with `--mode accept-edits`, the brief inside `-p`.
