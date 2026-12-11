@@ -123,6 +123,7 @@ def normalize(event: dict, tool: str) -> dict:
     `hookEventName` keeps no event name."""
     if tool != "copilot" or not isinstance(event, dict):
         return event
+    # camelCase keys are a fallback only: copilot-hooks.json uses PascalCase events.
     ev = {}
     for k, v in event.items():
         if k == "timestamp":
@@ -150,8 +151,12 @@ def counts_tokens(s: dict) -> bool:
 def _new_session(sid: str, repo: str, now_ms: int, tool: str = "claude") -> dict:
     team = load_team(repo)
     project = (team.project if team else "") or os.path.basename(repo)
-    return {"session_id": sid, "tool": tool, "repo": repo, "project": project, "main_type": None,
-            "kind": "session", "started_by": getpass.getuser(), "started": now_ms,
+    # A Copilot session is only created in a team repo and its root events carry
+    # no agent type: its main agent is the leader.
+    leader = tool == "copilot"
+    return {"session_id": sid, "tool": tool, "repo": repo, "project": project,
+            "main_type": LEADER if leader else None,
+            "kind": "team" if leader else "session", "started_by": getpass.getuser(), "started": now_ms,
             "last_event": now_ms, "ended": None, "plan": None,
             "main": _run(now_ms, "waiting"), "runs": {}, "pending": []}
 
@@ -330,9 +335,11 @@ def _apply(sdir: str, s: dict, ev: dict, now_ms: int) -> None:
                 run["ended"] = now_ms
 
 
-def record(event: dict, now_ms: int, sdir: str, tool: str = "claude") -> bool:
+def record(event: dict, now_ms: int, sdir: str, tool: str = "claude", after=None) -> bool:
     """Apply one hook payload from `tool` (claude or copilot). False when nothing
-    was written, also when the state lock stayed taken for LOCK_WAIT_S. May raise."""
+    was written, also when the state lock stayed taken for LOCK_WAIT_S. `after()`,
+    if given, runs once the session is written, still under the same lock (the
+    hook writes status.json there, so one lock wait bounds it). May raise."""
     if not isinstance(event, dict):
         return False
     tool = tool if tool in TOOLS else "claude"
@@ -355,6 +362,8 @@ def record(event: dict, now_ms: int, sdir: str, tool: str = "claude") -> bool:
                 s = _new_session(sid, repo, now_ms, tool)
             _apply(sdir, s, event, now_ms)
             write_json(path, s)
+            if after is not None:
+                after()
     except LockTimeout:
         return False
     return True

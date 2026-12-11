@@ -293,10 +293,17 @@ class CopilotTests(StateBase):
         self.assertNotIn("subagents", run.get("transcript") or "")
         self.assertEqual(s["main"]["status"], "waiting")
         self.assertEqual(s["main"]["step"], "running git status")
-        self.assertIsNone(s["main_type"])
+        self.assertEqual(s["main_type"], "borje")
+        self.assertEqual(s["kind"], "team")
         t = build_snapshot(self.sdir, NOW + 10_000)["teams"][0]
         self.assertEqual(t["tool"], "copilot")
+        self.assertEqual(t["kind"], "team")
         self.assertIsNone(t["tokens"])
+        borje = next(m for m in t["members"] if m["id"] == "borje")
+        self.assertEqual((borje["name"], borje["status"]), ("Börje", "waiting"))
+        self.assertIsNone(borje["tokens"])
+        self.assertIsNone(borje["transcript"])
+        self.assertNotIn("main", [m["id"] for m in t["members"]])
         ulla = next(m for m in t["members"] if m["id"] == "ulla")
         self.assertEqual(ulla["status"], "done")
         for m in t["members"]:
@@ -372,7 +379,32 @@ class CopilotTests(StateBase):
         ev = payload("04_subagent_start", repo, payloads=COPILOT_PAYLOADS)
         del ev["agent_id"]
         record(ev, NOW + 5000, self.sdir, tool="copilot")
-        self.assertIsNone(self.session("c1")["main_type"])
+        s = self.session("c1")
+        self.assertEqual((s["main_type"], s["kind"]), ("borje", "team"))
+
+    def test_after_runs_under_same_lock(self):
+        import fcntl
+        repo = self.repo()
+        held = []
+
+        def after():
+            with open(os.path.join(self.sdir, "lock"), "a") as f:
+                try:
+                    fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    held.append(False)
+                    fcntl.flock(f, fcntl.LOCK_UN)
+                except BlockingIOError:
+                    held.append(True)
+        self.assertTrue(record(payload("01_session_start", repo), NOW, self.sdir, after=after))
+        self.assertEqual(held, [True])
+
+    def test_claude_session_without_agent_type_not_leader(self):
+        repo = self.repo()
+        ev = payload("01_session_start", repo)
+        del ev["agent_type"]
+        record(ev, NOW, self.sdir)
+        s = self.session()
+        self.assertEqual((s["main_type"], s["kind"]), (None, "session"))
 
 
 if __name__ == "__main__":

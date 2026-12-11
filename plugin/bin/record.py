@@ -23,7 +23,7 @@ try:
     import time
 
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib"))
-    from teams.snapshot import write_snapshot
+    from teams.snapshot import write_snapshot_locked
     from teams.state import record, state_dir
 
     args = sys.argv[1:]
@@ -33,8 +33,7 @@ try:
     event = json.loads(sys.stdin.buffer.read().decode("utf-8"))
     now_ms = int(time.time() * 1000)
     sdir = state_dir()
-    if record(event, now_ms, sdir, tool):
-        write_snapshot(sdir, now_ms)
+    record(event, now_ms, sdir, tool, after=lambda: write_snapshot_locked(sdir, now_ms))
 except BaseException:
     pass
 
