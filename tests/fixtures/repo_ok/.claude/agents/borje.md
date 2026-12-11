@@ -1,5 +1,5 @@
 ---
-name: borje
+name: "borje"
 description: "Börje (leader). Leader base."
 model: opus
 ---

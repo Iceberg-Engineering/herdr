@@ -1,5 +1,6 @@
 import os
 import shutil
+import subprocess
 import sys
 import unittest
 
@@ -8,11 +9,11 @@ from tests.helpers import make_repo
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "plugin", "lib"))
 
-from teams.generate import NOTE, first_sentence, render, write  # noqa: E402
+from teams.generate import NOTE, GenerateError, first_sentence, render, write  # noqa: E402
 from teams.teamfile import check_team  # noqa: E402
 
 ULLA_CLAUDE = f'''---
-name: ulla
+name: "ulla"
 description: "Ulla (hardware). Hardware."
 model: sonnet
 isolation: worktree
@@ -25,7 +26,7 @@ Hardware.
 '''
 
 KIM_COPILOT = f'''---
-name: kim
+name: "kim"
 description: "Kim (reviewer). Review."
 include-custom-instructions: true
 ---
@@ -35,6 +36,16 @@ Review.
 
 <!-- base above, project below -->
 '''
+
+
+def render_disk(repo):
+    out = {}
+    for d in (".claude/agents", ".github/agents"):
+        full = os.path.join(repo, d)
+        for n in sorted(os.listdir(full)):
+            with open(os.path.join(full, n), encoding="utf-8") as f:
+                out[f"{d}/{n}"] = f.read()
+    return out
 
 
 class GenerateTests(unittest.TestCase):
@@ -106,7 +117,8 @@ class GenerateTests(unittest.TestCase):
         self.assertTrue(os.path.exists(p))
 
     def test_write_returns_paths(self):
-        paths = write(self.repo())
+        paths, problems = write(self.repo())
+        self.assertEqual(problems, [])
         self.assertIn(".claude/agents/ulla.md", paths)
         self.assertEqual(len(paths), 6)
 
@@ -121,6 +133,82 @@ class GenerateTests(unittest.TestCase):
         self.assertEqual(first_sentence("---\nx: y\n---\n# Title\n\n<!-- c -->\nDoes things. More.\n"), "Does things.")
         self.assertEqual(first_sentence("# H\n\nNo period here\nnext\n"), "No period here")
         self.assertEqual(first_sentence("# H\n\n"), "")
+
+    def cli(self, repo):
+        script = os.path.join(ROOT, "plugin", "bin", "team.py")
+        return subprocess.run([sys.executable, "-I", script, "generate", repo],
+                              capture_output=True, text=True)
+
+    def test_broken_toml_wipes_nothing(self):
+        repo = self.repo()
+        write(repo)
+        with open(os.path.join(repo, "team", "team.toml"), "w") as f:
+            f.write("= =")
+        before = render_disk(repo)
+        with self.assertRaises(GenerateError):
+            write(repo)
+        r = self.cli(repo)
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(render_disk(repo), before)
+        self.assertEqual(len(before), 6)
+
+    def test_unreadable_member_keeps_files(self):
+        repo = self.repo()
+        write(repo)
+        os.remove(os.path.join(repo, "team", "members", "ulla.md"))
+        paths, problems = write(repo)
+        self.assertTrue(os.path.exists(os.path.join(repo, ".claude", "agents", "ulla.md")))
+        self.assertTrue(os.path.exists(os.path.join(repo, ".github", "agents", "ulla.agent.md")))
+        self.assertTrue(any("ulla.md" in p for p in problems))
+        self.assertEqual(self.cli(repo).returncode, 1)
+
+    def test_invalid_id_member_reported_nothing_deleted(self):
+        repo = self.repo()
+        write(repo)
+        p = os.path.join(repo, "team", "team.toml")
+        with open(p, encoding="utf-8") as f:
+            text = f.read()
+        with open(p, "w", encoding="utf-8") as f:
+            f.write(text.replace('id = "kim"', 'id = "../x"'))
+        paths, problems = write(repo)
+        self.assertTrue(any("'../x'" in p for p in problems))
+        # kim is no longer a member (id renamed), so only its files are orphans
+        self.assertEqual(sorted(render_disk(repo)), [
+            ".claude/agents/borje.md", ".claude/agents/ulla.md",
+            ".github/agents/borje.agent.md", ".github/agents/ulla.agent.md"])
+        self.assertEqual(self.cli(repo).returncode, 1)
+
+    def test_note_not_after_front_matter_survives(self):
+        repo = self.repo()
+        p = os.path.join(repo, ".claude", "agents", "old.md")
+        with open(p, "w") as f:
+            f.write("---\nname: old\n---\nMine.\n" + NOTE + "\n")
+        write(repo)
+        self.assertTrue(os.path.exists(p))
+
+    def test_name_quoted_and_control_chars_stripped(self):
+        repo = self.repo()
+        p = os.path.join(repo, "team", "team.toml")
+        with open(p, encoding="utf-8") as f:
+            text = f.read()
+        with open(p, "w", encoding="utf-8") as f:
+            f.write(text.replace('id = "ulla"', 'id = "no"').replace('name = "Ulla"', 'name = "U\\nx"'))
+        with open(os.path.join(repo, "team", "members", "no.md"), "w") as f:
+            f.write("Hi.\n\n<!-- base above, project below -->\n")
+        text = render(repo)[".claude/agents/no.md"]
+        self.assertIn('name: "no"\n', text)
+        self.assertIn('description: "U x (hardware). Hi."', text)
+
+    def test_cli_prints_no_blank_line_when_nothing_written(self):
+        repo = self.repo()
+        p = os.path.join(repo, "team", "team.toml")
+        with open(p, encoding="utf-8") as f:
+            text = f.read()
+        import re
+        with open(p, "w", encoding="utf-8") as f:
+            f.write(re.sub(r"\[\[member\]\].*?(?=\[\[check\]\])", "", text, flags=re.S))
+        r = self.cli(repo)
+        self.assertEqual(r.stdout, "")
 
 
 if __name__ == "__main__":

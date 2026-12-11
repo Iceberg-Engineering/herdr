@@ -1,5 +1,5 @@
 ---
-name: kim
+name: "kim"
 description: "Kim (reviewer). Review."
 model: opus
 ---
