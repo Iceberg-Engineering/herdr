@@ -36,7 +36,7 @@ Result:
 ## 3. Create a team in a scratch repo
 
 ```
-d=$(mktemp -d) && cd "$d" && git init && git commit --allow-empty -m init
+d=$(mktemp -d) && cd "$d" && git init && git -c user.name=t -c user.email=t@t commit --allow-empty -m init
 copilot
 ```
 
@@ -66,39 +66,32 @@ Result:
 After one prompt in the session from step 4:
 
 ```
-cat ~/.local/state/herdr-teams/status.json
+jq '[.teams[] | {tool, members: [.members[] | {id, status, has_task: (.task != null)}]}]' ~/.local/state/herdr-teams/status.json
 ```
 
-You should see `"tool": "copilot"` and a member `borje`.
+You should see `"tool": "copilot"` and a member `borje`. (Do not `cat` the raw file; it holds your username, repo and paths.)
 
 Result:
 
 If the file is missing:
 
 - Sessions are only recorded in a repo that has `team/team.toml`. Make sure you are in the scratch repo from step 3 and that file exists.
-- Check whether `${PLUGIN_ROOT}` expanded. Safe debug: in the scratch repo, create a repo-level hooks file with an absolute path (set `P` to the plugin dir from step 3):
+- Check whether `${PLUGIN_ROOT}` expanded. Safe debug: in the scratch repo, create a repo-level hooks file with an absolute path. Set `P` to the plugin dir from step 3 and run:
 
-  ```
-  P=/absolute/path/to/plugin; mkdir -p .github/hooks && cat > .github/hooks/teams-debug.json <<JSON
-  {"version": 1, "hooks": {"SessionStart": [{"type": "command", "bash": "python3 -I $P/bin/record.py --tool copilot", "timeoutSec": 5}], "UserPromptSubmit": [{"type": "command", "bash": "python3 -I $P/bin/record.py --tool copilot", "timeoutSec": 5}]}}
-  JSON
-  ```
+```
+P=/absolute/path/to/plugin; mkdir -p .github/hooks
+printf '%s\n' "{\"version\": 1, \"hooks\": {\"SessionStart\": [{\"type\": \"command\", \"bash\": \"python3 -I $P/bin/record.py --tool copilot\", \"timeoutSec\": 5}], \"UserPromptSubmit\": [{\"type\": \"command\", \"bash\": \"python3 -I $P/bin/record.py --tool copilot\", \"timeoutSec\": 5}]}}" > .github/hooks/teams-debug.json
+```
 
-  Restart `copilot --agent borje` (trust the folder if asked), send a prompt, look at `status.json` again. If it works now, the plugin's `${PLUGIN_ROOT}` path or variable is the problem. Then delete it: `rm .github/hooks/teams-debug.json`
+- Restart `copilot --agent borje` (trust the folder if asked), send a prompt and run the step 5 `jq` again. If it works now, the plugin's `${PLUGIN_ROOT}` path or variable is the problem. Then delete it: `rm .github/hooks/teams-debug.json`
 - Check which events fire at all (PascalCase names, `SubagentStart` in particular):
 
-  ```
-  mkdir -p .github/hooks && cat > .github/hooks/teams-debug.json <<'JSON'
-  {"version": 1, "hooks": {
-    "SessionStart": [{"type": "command", "bash": "echo SessionStart >> /tmp/hook-fired.txt || true", "timeoutSec": 5}],
-    "PreToolUse": [{"type": "command", "bash": "echo PreToolUse >> /tmp/hook-fired.txt || true", "timeoutSec": 5}],
-    "SubagentStart": [{"type": "command", "bash": "echo SubagentStart >> /tmp/hook-fired.txt || true", "timeoutSec": 5}],
-    "Stop": [{"type": "command", "bash": "echo Stop >> /tmp/hook-fired.txt || true", "timeoutSec": 5}]
-  }}
-  JSON
-  ```
+```
+mkdir -p .github/hooks
+printf '%s\n' '{"version": 1, "hooks": {"SessionStart": [{"type": "command", "bash": "echo SessionStart >> /tmp/hook-fired.txt || true", "timeoutSec": 5}], "PreToolUse": [{"type": "command", "bash": "echo PreToolUse >> /tmp/hook-fired.txt || true", "timeoutSec": 5}], "SubagentStart": [{"type": "command", "bash": "echo SubagentStart >> /tmp/hook-fired.txt || true", "timeoutSec": 5}], "Stop": [{"type": "command", "bash": "echo Stop >> /tmp/hook-fired.txt || true", "timeoutSec": 5}]}}' > .github/hooks/teams-marker.json
+```
 
-  Run a prompt that uses a tool and a sub-agent, then `sort /tmp/hook-fired.txt | uniq -c`. Clean up: `rm .github/hooks/teams-debug.json /tmp/hook-fired.txt`
+- Run a prompt that uses a tool and a sub-agent, then `sort /tmp/hook-fired.txt | uniq -c`. Clean up: `rm .github/hooks/teams-marker.json /tmp/hook-fired.txt`
 - Run the recorder by hand: `echo '{}' | python3 -I <plugin>/bin/record.py --tool copilot; echo $?` (should exit 0 and never print errors).
 
 Debug result:
@@ -114,7 +107,7 @@ Result:
 Ask Börje: `Have one of the team members list the files in the repo root (read-only), then report.` Then:
 
 ```
-cat ~/.local/state/herdr-teams/status.json
+jq '[.teams[] | {tool, members: [.members[] | {id, status, has_task: (.task != null)}]}]' ~/.local/state/herdr-teams/status.json
 ```
 
 You should see that member (with its task) in the team, running or done.
@@ -138,7 +131,7 @@ Result:
 
 ## 9. What to send back
 
-- Every `Result:` line above.
+- Every `Result:` line above, as ok / failed plus the minimal observation. Before sending, replace any home path with `~` and any repo name with `<repo>` (this includes the output of `plugin list`, `check` and `ls` in steps 1-3).
 - The field names from step 8 (skimmed).
 - From `status.json`, only this, never the raw file (it contains `user`, `repo`, `branch` and paths):
 
