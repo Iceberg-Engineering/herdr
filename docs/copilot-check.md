@@ -21,7 +21,7 @@ If that fails, try the direct form:
 copilot plugin install Iceberg-Engineering/herdr:plugin
 ```
 
-Then `copilot plugin list`. You should see `teams` (version 0.1.0).
+Then `copilot plugin list`. You should see `teams` (the current version, see `plugin/plugin.json`).
 
 Result (which form worked, any error text):
 
