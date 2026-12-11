@@ -45,7 +45,16 @@ def first_sentence(text: str) -> str:
     return ""
 
 
+class GenerateError(Exception):
+    """write() refused; .problems lists why. Nothing was written or deleted."""
+
+    def __init__(self, problems: list[str]):
+        super().__init__("\n".join(problems))
+        self.problems = problems
+
+
 def _q(s: str) -> str:
+    s = "".join(" " if ord(c) < 32 or ord(c) == 127 else c for c in s)
     return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
@@ -54,7 +63,7 @@ def _description(m: Member, text: str) -> str:
 
 
 def _claude(m: Member, text: str) -> str:
-    fm = ["---", f"name: {m.id}", f"description: {_description(m, text)}"]
+    fm = ["---", f"name: {_q(m.id)}", f"description: {_description(m, text)}"]
     model = TIER_MODEL.get(m.tier)
     if model:
         fm.append(f"model: {model}")
@@ -65,28 +74,36 @@ def _claude(m: Member, text: str) -> str:
 
 
 def _copilot(m: Member, text: str) -> str:
-    fm = ["---", f"name: {m.id}", f"description: {_description(m, text)}",
+    fm = ["---", f"name: {_q(m.id)}", f"description: {_description(m, text)}",
           "include-custom-instructions: true", "---"]
     return "\n".join(fm) + f"\n{NOTE}\n\n{_body(text)}"
 
 
-def render(repo: str) -> dict[str, str]:
-    """Relative path -> file text for every member with a valid id and readable member file."""
+def _render(repo: str) -> tuple[dict[str, str], list[str]]:
+    """(files, problems): problems name present members that could not be rendered."""
     team = load_team(repo)
-    out: dict[str, str] = {}
+    files: dict[str, str] = {}
+    problems: list[str] = []
     if team is None:
-        return out
+        return files, problems
     for m in team.members:
         if not ID_RE.match(m.id):
+            problems.append(f"team.toml: member id {m.id!r} is invalid, no agent files generated")
             continue
         try:
             with open(member_file(repo, m.id), encoding="utf-8") as f:
                 text = f.read()
-        except (OSError, UnicodeDecodeError):
+        except (OSError, UnicodeDecodeError) as e:
+            problems.append(f"team/members/{m.id}.md: cannot read, no agent files generated: {e}")
             continue
-        out[f"{CLAUDE_DIR}/{m.id}.md"] = _claude(m, text)
-        out[f"{COPILOT_DIR}/{m.id}.agent.md"] = _copilot(m, text)
-    return out
+        files[f"{CLAUDE_DIR}/{m.id}.md"] = _claude(m, text)
+        files[f"{COPILOT_DIR}/{m.id}.agent.md"] = _copilot(m, text)
+    return files, problems
+
+
+def render(repo: str) -> dict[str, str]:
+    """Relative path -> file text for every member with a valid id and readable member file."""
+    return _render(repo)[0]
 
 
 def _is_generated(path: str) -> bool:
@@ -98,26 +115,35 @@ def _is_generated(path: str) -> bool:
     return bool(body) and body[0] == NOTE
 
 
-def write(repo: str) -> list[str]:
-    """Write all rendered files; delete generated files of members no longer defined.
+def write(repo: str) -> tuple[list[str], list[str]]:
+    """Write all rendered files; delete generated files of members no longer in team.toml.
 
-    Only files whose first line after the front matter is the generated note are deleted.
+    Returns (paths written, problems). Raises GenerateError, touching nothing, if team.toml is
+    missing or has errors. A member that is present but cannot be rendered is reported in
+    problems and its existing files are left alone. Only files whose first line after the
+    front matter is the generated note are ever deleted.
     """
-    files = render(repo)
+    team = load_team(repo)
+    if team is None:
+        raise GenerateError(["team/team.toml: file not found"])
+    if team.errors:
+        raise GenerateError(team.errors)
+    files, problems = _render(repo)
     for rel, text in files.items():
         path = os.path.join(repo, *rel.split("/"))
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w", encoding="utf-8", newline="\n") as f:
             f.write(text)
+    ids = {m.id for m in team.members}
     for d, suffix in ((CLAUDE_DIR, ".md"), (COPILOT_DIR, ".agent.md")):
         full = os.path.join(repo, *d.split("/"))
         if not os.path.isdir(full):
             continue
         for n in sorted(os.listdir(full)):
-            rel = f"{d}/{n}"
-            if n.endswith(suffix) and rel not in files and _is_generated(os.path.join(full, n)):
+            if (n.endswith(suffix) and n[:-len(suffix)] not in ids
+                    and _is_generated(os.path.join(full, n))):
                 os.remove(os.path.join(full, n))
-    return sorted(files)
+    return sorted(files), problems
 
 
 def stale(repo: str) -> list[str]:

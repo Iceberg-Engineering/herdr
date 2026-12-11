@@ -8,7 +8,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "lib"))
 
-from teams.generate import write  # noqa: E402
+from teams.generate import GenerateError, write  # noqa: E402
 from teams.teamfile import check_team, drift, find_repo_root  # noqa: E402
 
 
@@ -39,10 +39,16 @@ def main(argv=None) -> int:
 
     repo = find_repo_root(args.repo) or os.path.abspath(args.repo)
     if args.cmd == "generate":
-        if not os.path.isfile(os.path.join(repo, "team", "team.toml")):
-            print("team/team.toml: file not found")
+        try:
+            paths, problems = write(repo)
+        except GenerateError as e:
+            print("\n".join(e.problems))
             return 1
-        print("\n".join(write(repo)))
+        if paths:
+            print("\n".join(paths))
+        if problems:
+            print("\n".join(problems))
+            return 1
         return 0
     problems = check_team(repo)
     if problems:

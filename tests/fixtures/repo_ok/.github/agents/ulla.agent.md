@@ -1,5 +1,5 @@
 ---
-name: ulla
+name: "ulla"
 description: "Ulla (hardware). Hardware."
 include-custom-instructions: true
 ---
