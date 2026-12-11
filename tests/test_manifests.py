@@ -14,12 +14,14 @@ def load(*parts):
 class ManifestTests(unittest.TestCase):
     def test_versions_match(self):
         copilot = load("plugin", "plugin.json")["version"]
-        claude = load("plugin", ".claude-plugin", "plugin.json")["version"]
+        cm = load("plugin", ".claude-plugin", "plugin.json")
+        self.assertEqual(cm["name"], "teams")
+        claude = cm["version"]
         versions = {"copilot": copilot, "claude": claude}
         for p in load(".claude-plugin", "marketplace.json")["plugins"]:
             if p.get("name") == "teams" and "version" in p:
                 versions["marketplace"] = p["version"]
-        with open(os.path.join(ROOT, "CHANGELOG.md"), encoding="utf-8") as f:
+        with open(os.path.join(ROOT, "plugin", "base", "CHANGELOG.md"), encoding="utf-8") as f:
             m = re.search(r"^## (\S+)", f.read(), re.M)
         self.assertIsNotNone(m)
         versions["changelog"] = m.group(1)
