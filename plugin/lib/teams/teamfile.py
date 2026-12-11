@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 FINISH_MODES = ("merge", "pr")
 KINDS = ("leader", "builder", "checker")
 TIERS = ("strong", "balanced", "fast")
+TIER_MODEL = {"strong": "opus", "balanced": "sonnet", "fast": "haiku"}
 RUNNERS = ("host", "claude", "codex", "copilot")
 BASE_MARKER = "<!-- base above, project below -->"
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
@@ -158,6 +159,7 @@ def check_team(repo: str) -> list[str]:
         label = m.id or "(no id)"
         if not ID_RE.match(m.id):
             problems.append(f"team.toml: member id {m.id!r} must match ^[a-z0-9][a-z0-9-]*$")
+            continue
         if m.id in seen:
             problems.append(f"team.toml: duplicate member id {m.id!r}")
         seen.add(m.id)
@@ -172,8 +174,6 @@ def check_team(repo: str) -> list[str]:
             problems.append(f"team.toml: member {label} tier must be one of {', '.join(TIERS)}, got {m.tier!r}")
         if m.runner not in RUNNERS:
             problems.append(f"team.toml: member {label} runner must be one of {', '.join(RUNNERS)}, got {m.runner!r}")
-        if not m.id:
-            continue
         rel = f"team/members/{m.id}.md"
         try:
             with open(member_file(repo, m.id), encoding="utf-8") as f:
@@ -186,6 +186,9 @@ def check_team(repo: str) -> list[str]:
             continue
         if BASE_MARKER not in text.splitlines():
             problems.append(f"{rel}: missing line {BASE_MARKER}")
+
+    from .generate import stale  # lazy: generate imports this module
+    problems += [f"{rel}: out of date, run team.py generate" for rel in stale(repo)]
 
     spath = os.path.join(repo, ".claude", "settings.json")
     try:
