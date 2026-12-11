@@ -81,10 +81,12 @@ class BaseTemplateTests(unittest.TestCase):
             "--available-tools=view,glob,grep",
             "-C <worktree> --allow-all-tools",
             "a sub-agent of the tool you run in",
+            'cd <worktree> && gemini -p "Follow the brief on stdin and reply with your report." --approval-mode plan < <brief-file> > <report-file>',
+            'cd <worktree> && gemini -p "Follow the brief on stdin and reply with your report." --approval-mode auto_edit < <brief-file> > <report-file>',
         ]:
             self.assertIn(cmd, text, cmd)
         self.assertIn("may not be tracked", text)
-        self.assertIn("Only `codex` reads a brief file", text)
+        self.assertIn("Only `codex` and `gemini` read a brief file", text)
         self.assertIn("A checker reads a worktree of the change.", text)
         self.assertIn("git worktree add <worktree> <branch>", text)
         self.assertIn('-C <worktree> --available-tools=view,glob,grep', text)

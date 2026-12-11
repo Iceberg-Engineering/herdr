@@ -4,4 +4,4 @@ Every plugin release adds an entry here, even a one-line "No base changes." entr
 
 ## 0.1.0
 
-First base. Member texts are neutral (`team/members/<id>.md`, no tool front matter). Börje can run members on other tools (codex, claude, copilot) from the shell. New placeholder `plans_dir`; the `model` placeholder is gone (tiers live in `team/team.toml`). Every base member file has the `<!-- base above, project below -->` marker and a `## This project` stub; each `[[member]]` may record its base file as `base`. Multi-repo `repos` lists every repo as a sibling path.
+First base. Member texts are neutral (`team/members/<id>.md`, no tool front matter). Börje can run members on other tools (codex, claude, copilot, gemini) from the shell. New placeholder `plans_dir`; the `model` placeholder is gone (tiers live in `team/team.toml`). Every base member file has the `<!-- base above, project below -->` marker and a `## This project` stub; each `[[member]]` may record its base file as `base`. Multi-repo `repos` lists every repo as a sibling path.

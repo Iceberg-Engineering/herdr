@@ -5,7 +5,7 @@ Plugin marketplace for Claude Code and GitHub Copilot CLI. Plugin `teams`: per-p
 ## Requirements
 
 - `python3` 3.11 or newer (hooks and `team.py` use it).
-- `codex` is optional; only needed if a team member is set to run through Codex.
+- `codex` and `gemini` are optional; only needed if a team member is set to run through Codex or Gemini CLI (`runner = "codex"` or `"gemini"`; Gemini runs single members only and does not host teams).
 
 ## Install
 

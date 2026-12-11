@@ -72,6 +72,20 @@ class SnapshotTests(StateBase):
         self.assertIsNone(kim["tokens"])
         self.assertEqual(self.member(t, "ulla")["tokens"], 0)
 
+    def test_gemini_runner_in_snapshot(self):
+        repo = self.repo()
+        path = os.path.join(repo, "team", "team.toml")
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text.replace('runner = "codex"', 'runner = "gemini"'))
+        self.replay(repo, FULL_RUN[:2])
+        t = build_snapshot(self.sdir, NOW + 5000)["teams"][0]
+        kim = self.member(t, "kim")
+        self.assertEqual(kim["runner"], "gemini")
+        self.assertIsNone(kim["model"])
+        self.assertIsNone(kim["tokens"])
+
     def test_external_runner_as_sub_agent_has_tokens(self):
         repo = self.repo()
         self.replay(repo, FULL_RUN[:2])
