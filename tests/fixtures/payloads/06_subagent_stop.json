@@ -1,0 +1,1 @@
+{"session_id": "s1", "transcript_path": "{fixtures}/transcripts/main.jsonl", "cwd": "{repo}", "hook_event_name": "SubagentStop", "agent_id": "a1", "agent_type": "ulla", "agent_transcript_path": "{fixtures}/transcripts/basic.jsonl", "last_assistant_message": "12 of 14 pins used"}

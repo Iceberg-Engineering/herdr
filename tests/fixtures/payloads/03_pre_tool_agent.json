@@ -1,0 +1,1 @@
+{"session_id": "s1", "transcript_path": "{fixtures}/transcripts/main.jsonl", "cwd": "{repo}", "hook_event_name": "PreToolUse", "agent_type": "borje", "tool_name": "Agent", "tool_use_id": "toolu_1", "tool_input": {"subagent_type": "ulla", "description": "USB pin budget", "prompt": "Count the USB pins"}}
