@@ -1,7 +1,7 @@
 """Plan file front matter: the feature's phase, progress and open questions."""
 import os
 
-PHASES = {"planning", "building", "reviewing", "testing", "finishing", "done", "stopped"}
+PHASES = {"planning", "building", "checking", "done", "stopped"}
 CLOSED = {"done", "stopped"}
 
 

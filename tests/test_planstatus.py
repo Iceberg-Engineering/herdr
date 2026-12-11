@@ -37,6 +37,12 @@ class ParseTests(unittest.TestCase):
     def test_unknown_phase_is_none(self):
         self.assertIsNone(parse_plan_status(plan("dancing")))
 
+    def test_checking_parses(self):
+        self.assertEqual(parse_plan_status(plan("checking"))["phase"], "checking")
+
+    def test_reviewing_is_none(self):
+        self.assertIsNone(parse_plan_status(plan("reviewing")))
+
     def test_needs_you_absent_is_none(self):
         self.assertIsNone(parse_plan_status(plan("building"))["needs_you"])
 
