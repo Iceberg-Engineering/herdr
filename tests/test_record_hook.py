@@ -115,6 +115,30 @@ class RecordHookTests(unittest.TestCase):
         self.assertGreaterEqual(elapsed, 1.9)
         self.assertEqual(sorted(os.listdir(self.sdir)), ["lock"])
 
+    def test_lock_released_late_records_in_one_wait(self):
+        import threading
+        os.makedirs(self.sdir)
+        repo = self.repo()
+        f = open(os.path.join(self.sdir, "lock"), "a")
+        fcntl.flock(f, fcntl.LOCK_EX)
+
+        def release():
+            fcntl.flock(f, fcntl.LOCK_UN)
+            f.close()
+        timer = threading.Timer(1.5, release)
+        timer.start()
+        self.addCleanup(timer.cancel)
+        t0 = time.monotonic()
+        r = self.run_record(json.dumps(payload("01_session_start", repo)))
+        elapsed = time.monotonic() - t0
+        timer.join()
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (0, b"", b""))
+        self.assertLess(elapsed, 3.5)
+        self.assertGreaterEqual(elapsed, 1.4)
+        self.assertTrue(os.path.exists(os.path.join(self.sdir, "sessions", "s1.json")))
+        with open(os.path.join(self.sdir, "status.json"), encoding="utf-8") as fh:
+            self.assertEqual(json.load(fh)["teams"][0]["session_id"], "s1")
+
     def test_tool_copilot_flag(self):
         repo = self.repo()
         ev = payload("01_session_start", repo)

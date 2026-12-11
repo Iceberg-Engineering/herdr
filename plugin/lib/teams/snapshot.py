@@ -47,6 +47,8 @@ def _member(mid, name, role, model, run, runner: str, counted: bool) -> dict:
         for k in ("status", "task", "step", "started", "ended", "transcript"):
             out[k] = run.get(k)
         out["tokens"] = int(run.get("tokens") or 0) if counted else None
+    if not counted:
+        out["transcript"] = None  # Copilot transcript format is undocumented
     return out
 
 
@@ -148,7 +150,12 @@ def _prune(sdir: str, now_ms: int) -> None:
                 os.remove(os.path.join(d, s["session_id"] + ".json"))
 
 
+def write_snapshot_locked(sdir: str, now_ms: int) -> None:
+    """write_snapshot for a caller that already holds the state lock."""
+    _prune(sdir, now_ms)
+    write_json(os.path.join(sdir, "status.json"), build_snapshot(sdir, now_ms))
+
+
 def write_snapshot(sdir: str, now_ms: int) -> None:
     with locked(sdir):
-        _prune(sdir, now_ms)
-        write_json(os.path.join(sdir, "status.json"), build_snapshot(sdir, now_ms))
+        write_snapshot_locked(sdir, now_ms)
