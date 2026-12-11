@@ -70,7 +70,11 @@ class BaseTemplateTests(unittest.TestCase):
             "a sub-agent of the tool you run in",
         ]:
             self.assertIn(cmd, text, cmd)
-        self.assertIn("not tracked", text)
+        self.assertIn("may not be tracked", text)
+        self.assertIn("Only `codex` reads a brief file", text)
+        self.assertIn("A checker reads a worktree of the change.", text)
+        self.assertIn("git worktree add <path> <branch>", text)
+        self.assertIn('-C <worktree> --available-tools=view,glob,grep', text)
 
     def test_minor_fixes(self):
         text = read("members", "borje.md")
