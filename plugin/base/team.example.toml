@@ -1,4 +1,4 @@
-# Copy to .claude/team.toml in your project.
+# Copy to team/team.toml in your project.
 base_version = "0.1.0"          # plugin version this team was generated from (X.Y.Z)
 project = "moomin_collection"   # project name
 finish = "pr"                   # how work is finished: "merge" | "pr"
@@ -6,12 +6,14 @@ share_status = false
 repos = ["."]                   # disc golf: [".", "../disc_golf_sw"]
 plans_dir = "docs/plans"
 
-# Exactly one leader, id "borje". Each member needs .claude/agents/<id>.md.
+# Exactly one leader, id "borje". Each member needs team/members/<id>.md.
 [[member]]
 id = "borje"
 name = "Börje"
 role = "leader"
-model = "opus"
+kind = "leader"               # leader | builder | checker
+tier = "strong"               # strong | balanced | fast
+runner = "host"               # host | claude | codex | copilot
 
 # Verification commands (names unique).
 [[check]]

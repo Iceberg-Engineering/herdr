@@ -9,13 +9,25 @@ plans_dir = "docs/plans"
 id = "borje"
 name = "Börje"
 role = "leader"
-model = "opus"
+kind = "leader"
+tier = "strong"
+runner = "host"
 
 [[member]]
 id = "ulla"
 name = "Ulla"
 role = "hardware"
-model = "sonnet"
+kind = "builder"
+tier = "balanced"
+runner = "host"
+
+[[member]]
+id = "kim"
+name = "Kim"
+role = "reviewer"
+kind = "checker"
+tier = "strong"
+runner = "codex"
 
 [[check]]
 name = "tests"

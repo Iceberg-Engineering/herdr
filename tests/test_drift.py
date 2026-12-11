@@ -30,6 +30,19 @@ class DriftTests(unittest.TestCase):
             f.write("\nextra\n")
         self.assertEqual(drift(a, b), [".claude/agents/ulla.md"])
 
+    def test_changed_member_file(self):
+        a, b = self.pair()
+        with open(os.path.join(b, "team", "members", "ulla.md"), "a", encoding="utf-8") as f:
+            f.write("\nextra\n")
+        self.assertEqual(drift(a, b), ["team/members/ulla.md"])
+
+    def test_github_agent_file(self):
+        a, b = self.pair()
+        os.makedirs(os.path.join(b, ".github", "agents"))
+        with open(os.path.join(b, ".github", "agents", "ulla.agent.md"), "w", encoding="utf-8") as f:
+            f.write("x")
+        self.assertEqual(drift(a, b), [".github/agents/ulla.agent.md"])
+
     def test_extra_member_file(self):
         a, b = self.pair()
         with open(os.path.join(b, ".claude", "agents", "kim.md"), "w", encoding="utf-8") as f:
@@ -55,11 +68,11 @@ class DriftTests(unittest.TestCase):
         r = subprocess.run([sys.executable, "-I", script, "drift", a, b],
                            capture_output=True, text=True, cwd=ROOT)
         self.assertEqual((r.returncode, r.stdout.strip()), (0, "same"))
-        with open(os.path.join(b, ".claude", "team.toml"), "a", encoding="utf-8") as f:
+        with open(os.path.join(b, "team", "team.toml"), "a", encoding="utf-8") as f:
             f.write("\n# x\n")
         r = subprocess.run([sys.executable, "-I", script, "drift", a, b],
                            capture_output=True, text=True, cwd=ROOT)
-        self.assertEqual((r.returncode, r.stdout.strip()), (1, ".claude/team.toml"))
+        self.assertEqual((r.returncode, r.stdout.strip()), (1, "team/team.toml"))
 
 
 if __name__ == "__main__":
