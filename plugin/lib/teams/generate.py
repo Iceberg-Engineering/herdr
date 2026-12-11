@@ -129,8 +129,13 @@ def write(repo: str) -> tuple[list[str], list[str]]:
     if team.errors:
         raise GenerateError(team.errors)
     files, problems = _render(repo)
+    written = []
     for rel, text in files.items():
         path = os.path.join(repo, *rel.split("/"))
+        if os.path.exists(path) and not _is_generated(path):
+            problems.append(f"{rel}: exists and is not generated; move or delete it first")
+            continue
+        written.append(rel)
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w", encoding="utf-8", newline="\n") as f:
             f.write(text)
@@ -143,7 +148,7 @@ def write(repo: str) -> tuple[list[str], list[str]]:
             if (n.endswith(suffix) and n[:-len(suffix)] not in ids
                     and _is_generated(os.path.join(full, n))):
                 os.remove(os.path.join(full, n))
-    return sorted(files), problems
+    return sorted(written), problems
 
 
 def stale(repo: str) -> list[str]:
@@ -157,4 +162,19 @@ def stale(repo: str) -> list[str]:
             same = False
         if not same:
             out.append(rel)
+    return out
+
+
+def orphans(repo: str) -> list[str]:
+    """Relative paths of generated files in the agent dirs that render() no longer produces."""
+    want = set(render(repo))
+    out = []
+    for d, suffix in ((CLAUDE_DIR, ".md"), (COPILOT_DIR, ".agent.md")):
+        full = os.path.join(repo, *d.split("/"))
+        if not os.path.isdir(full):
+            continue
+        for n in sorted(os.listdir(full)):
+            rel = f"{d}/{n}"
+            if n.endswith(suffix) and rel not in want and _is_generated(os.path.join(full, n)):
+                out.append(rel)
     return out

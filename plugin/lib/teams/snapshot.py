@@ -80,8 +80,10 @@ def _members(s: dict, team) -> list[dict]:
         run = _merge_runs(runs) if runs else None
         m = known.get(mid)
         if m:
-            out.append(_member(mid, m.name, m.role, TIER_MODEL.get(m.tier), run,
-                               m.runner or "host", counted))
+            runner = m.runner or "host"
+            model = TIER_MODEL.get(m.tier) if runner == "host" and s.get("tool") != "copilot" else None
+            out.append(_member(mid, m.name, m.role, model, run,
+                               runner, counted))
         else:
             out.append(_member(mid, mid, "helper", None, run, "host", counted))
     return out

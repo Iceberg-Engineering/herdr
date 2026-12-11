@@ -9,7 +9,7 @@ from tests.helpers import make_repo
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "plugin", "lib"))
 
-from teams.teamfile import check_team, find_repo_root, load_team  # noqa: E402
+from teams.teamfile import ID_RE, check_team, find_repo_root, load_team  # noqa: E402
 
 
 class TeamFileTests(unittest.TestCase):
@@ -36,6 +36,10 @@ class TeamFileTests(unittest.TestCase):
         with open(os.path.join(repo, ".claude", "team.toml"), "w") as f:
             f.write("x = 1\n")
         self.assertIn(".claude/team.toml: team definition moved to team/team.toml", check_team(repo))
+
+    def test_id_re_rejects_trailing_newline(self):
+        self.assertIsNone(ID_RE.match("x\n"))
+        self.assertIsNotNone(ID_RE.match("x-1"))
 
     def test_bad_runner_reported(self):
         repo = self.repo("repo_ok")

@@ -93,6 +93,7 @@ printf '%s\n' '{"version": 1, "hooks": {"SessionStart": [{"type": "command", "ba
 
 - Run a prompt that uses a tool and a sub-agent, then `sort /tmp/hook-fired.txt | uniq -c`. Clean up: `rm .github/hooks/teams-marker.json /tmp/hook-fired.txt`
 - Run the recorder by hand: `echo '{}' | python3 -I <plugin>/bin/record.py --tool copilot; echo $?` (should exit 0 and never print errors).
+- If tool calls are being denied or blocked while the plugin is installed, remove the plugin (`copilot plugin uninstall teams`) and report it. The hook commands end in `|| true` so they should never fail.
 
 Debug result:
 

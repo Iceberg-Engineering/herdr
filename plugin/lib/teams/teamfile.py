@@ -13,7 +13,7 @@ TIERS = ("strong", "balanced", "fast")
 TIER_MODEL = {"strong": "opus", "balanced": "sonnet", "fast": "haiku"}
 RUNNERS = ("host", "claude", "codex", "copilot")
 BASE_MARKER = "<!-- base above, project below -->"
-ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+ID_RE = re.compile(r"[a-z0-9][a-z0-9-]*\Z")
 VERSION_RE = re.compile(r"^\d+\.\d+\.\d+$")
 
 
@@ -114,23 +114,6 @@ def load_team(repo: str) -> Team | None:
     return team
 
 
-def parse_front_matter(text: str) -> dict[str, str]:
-    lines = text.splitlines()
-    if not lines or lines[0].strip() != "---":
-        return {}
-    out: dict[str, str] = {}
-    for line in lines[1:]:
-        if line.strip() == "---":
-            break
-        if ": " in line:
-            key, value = line.split(": ", 1)
-            value = value.strip()
-            if len(value) >= 2 and value[0] == '"' and value[-1] == '"':
-                value = value[1:-1]
-            out[key.strip()] = value
-    return out
-
-
 def check_team(repo: str, base_members: str | None = None) -> list[str]:
     """Problems with the team in repo. base_members: the plugin's base/members dir,
     used to check each member's `base` names an existing base file."""
@@ -195,8 +178,9 @@ def check_team(repo: str, base_members: str | None = None) -> list[str]:
         if BASE_MARKER not in text.splitlines():
             problems.append(f"{rel}: missing line {BASE_MARKER}")
 
-    from .generate import stale  # lazy: generate imports this module
+    from .generate import orphans, stale  # lazy: generate imports this module
     problems += [f"{rel}: out of date, run team.py generate" for rel in stale(repo)]
+    problems += [f"{rel}: no longer in the team, run team.py generate" for rel in orphans(repo)]
 
     spath = os.path.join(repo, ".claude", "settings.json")
     try:

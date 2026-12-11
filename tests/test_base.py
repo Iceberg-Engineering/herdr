@@ -72,9 +72,9 @@ class BaseTemplateTests(unittest.TestCase):
         text = read("members", "borje.md")
         for cmd in [
             "codex exec --sandbox read-only -C <dir> -o <report-file> - < <brief-file>",
-            "git worktree add <path> -b <branch>",
+            "git worktree add <worktree> -b <branch>",
             "codex exec --sandbox workspace-write -C <worktree> -o <report-file> - < <brief-file>",
-            'claude -p --agent <id> "<brief>"',
+            'claude -p --agent <id> "<brief>" --permission-mode acceptEdits',
             "--allowedTools Read,Grep,Glob",
             "cd <worktree> &&",
             'copilot --agent=<id> -p "<brief>" -s --no-ask-user',
@@ -86,12 +86,15 @@ class BaseTemplateTests(unittest.TestCase):
         self.assertIn("may not be tracked", text)
         self.assertIn("Only `codex` reads a brief file", text)
         self.assertIn("A checker reads a worktree of the change.", text)
-        self.assertIn("git worktree add <path> <branch>", text)
+        self.assertIn("git worktree add <worktree> <branch>", text)
         self.assertIn('-C <worktree> --available-tools=view,glob,grep', text)
 
     def test_minor_fixes(self):
         text = read("members", "borje.md")
-        self.assertIn("needs_you: <member-id>: <question>", text)
+        self.assertIn("\nneeds_you:\nfinish: merge", text)
+        self.assertIn("`needs_you` is `<member-id>: <question>`", text)
+        self.assertIn("still need the project's allow rules", text)
+        self.assertIn("create one with `git worktree add`", text)
         self.assertIn("phase: planning", text)
         self.assertIn("phase: building", text)
         self.assertIn("For example,", text)

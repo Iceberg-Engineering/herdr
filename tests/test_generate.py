@@ -116,6 +116,37 @@ class GenerateTests(unittest.TestCase):
         write(repo)
         self.assertTrue(os.path.exists(p))
 
+    def test_existing_non_generated_agent_not_overwritten(self):
+        repo = self.repo()
+        d = os.path.join(repo, ".github", "agents")
+        os.makedirs(d, exist_ok=True)
+        p = os.path.join(d, "ulla.agent.md")
+        with open(p, "w") as f:
+            f.write("---\nname: ulla\n---\nMine.\n")
+        paths, problems = write(repo)
+        self.assertEqual(self.read(repo, ".github/agents/ulla.agent.md"),
+                         "---\nname: ulla\n---\nMine.\n")
+        self.assertIn(".github/agents/ulla.agent.md: exists and is not generated; "
+                      "move or delete it first", problems)
+        self.assertNotIn(".github/agents/ulla.agent.md", paths)
+        self.assertIn(".claude/agents/ulla.md", paths)
+        self.assertEqual(self.cli(repo).returncode, 1)
+
+    def test_check_reports_orphaned_generated_files(self):
+        import re
+        repo = self.repo()
+        write(repo)
+        p = os.path.join(repo, "team", "team.toml")
+        with open(p, encoding="utf-8") as f:
+            text = f.read()
+        with open(p, "w", encoding="utf-8") as f:
+            f.write(re.sub(r'\[\[member\]\]\nid = "kim".*?(?=\[\[check\]\])', "", text, flags=re.S))
+        os.remove(os.path.join(repo, "team", "members", "kim.md"))
+        problems = check_team(repo)
+        self.assertFalse(problems == [])
+        for rel in (".claude/agents/kim.md", ".github/agents/kim.agent.md"):
+            self.assertIn(f"{rel}: no longer in the team, run team.py generate", problems)
+
     def test_write_returns_paths(self):
         paths, problems = write(self.repo())
         self.assertEqual(problems, [])

@@ -49,6 +49,14 @@ class SnapshotTests(StateBase):
         self.assertEqual(set(borje), {"id", "name", "role", "model", "status", "task", "step",
                                       "started", "ended", "tokens", "transcript", "runner"})
 
+    def test_model_null_for_non_host_runner(self):
+        repo = self.repo()
+        self.replay(repo, FULL_RUN[:2])
+        t = build_snapshot(self.sdir, NOW + 5000)["teams"][0]
+        self.assertEqual(self.member(t, "ulla")["model"], "sonnet")
+        self.assertEqual(self.member(t, "kim")["runner"], "codex")
+        self.assertIsNone(self.member(t, "kim")["model"])
+
     def test_runner_in_snapshot(self):
         repo = self.repo()
         self.replay(repo, FULL_RUN[:2])

@@ -58,7 +58,7 @@ Also compare, and propose changes for:
    python3 -I <plugin>/bin/team.py generate .
    ```
 
-   Never edit `.claude/agents/` or `.github/agents/` files by hand. Remove a generated file only if `team.py generate` no longer writes it and the user agrees.
+   Never edit `.claude/agents/` or `.github/agents/` files by hand. `team.py generate` deletes the generated files of removed members itself; the user reviews those deletions in the diff before committing.
 
 ## 6. Check
 
