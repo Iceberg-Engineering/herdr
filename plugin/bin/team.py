@@ -14,7 +14,7 @@ from teams.teamfile import check_team, drift, find_repo_root  # noqa: E402
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="team.py")
     sub = p.add_subparsers(dest="cmd", required=True)
-    c = sub.add_parser("check", help="validate .claude/team.toml")
+    c = sub.add_parser("check", help="validate team/team.toml")
     c.add_argument("repo", nargs="?", default=".")
     d = sub.add_parser("drift", help="compare team files across two repos")
     d.add_argument("repo_a")

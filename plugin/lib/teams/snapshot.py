@@ -37,6 +37,9 @@ def branch(repo: str) -> str | None:
     return head[len(prefix):] if head.startswith(prefix) else None
 
 
+TIER_MODEL = {"strong": "opus", "balanced": "sonnet", "fast": "haiku"}
+
+
 def _member(mid, name, role, model, run) -> dict:
     out = {"id": mid, "name": name, "role": role, "model": model, "status": "idle",
            "task": None, "step": None, "started": None, "ended": None, "tokens": 0,
@@ -75,7 +78,7 @@ def _members(s: dict, team) -> list[dict]:
         run = _merge_runs(runs) if runs else None
         m = known.get(mid)
         if m:
-            out.append(_member(mid, m.name, m.role, m.model, run))
+            out.append(_member(mid, m.name, m.role, TIER_MODEL.get(m.tier), run))
         else:
             out.append(_member(mid, mid, "helper", None, run))
     return out

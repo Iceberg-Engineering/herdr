@@ -1,4 +1,4 @@
-"""Load and validate a project's .claude/team.toml."""
+"""Load and validate a project's team/team.toml and team/members/<id>.md."""
 from __future__ import annotations
 
 import json
@@ -8,6 +8,9 @@ import tomllib
 from dataclasses import dataclass, field
 
 FINISH_MODES = ("merge", "pr")
+KINDS = ("leader", "builder", "checker")
+TIERS = ("strong", "balanced", "fast")
+RUNNERS = ("host", "claude", "codex", "copilot")
 BASE_MARKER = "<!-- base above, project below -->"
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 VERSION_RE = re.compile(r"^\d+\.\d+\.\d+$")
@@ -18,7 +21,9 @@ class Member:
     id: str
     name: str
     role: str
-    model: str
+    kind: str
+    tier: str
+    runner: str = "host"
 
 
 @dataclass
@@ -48,6 +53,10 @@ class Team:
     errors: list[str] = field(default_factory=list)
 
 
+def member_file(repo: str, member_id: str) -> str:
+    return os.path.join(repo, "team", "members", f"{member_id}.md")
+
+
 def find_repo_root(path: str) -> str | None:
     cur = os.path.abspath(path)
     while True:
@@ -72,7 +81,7 @@ def _tables(data: dict, key: str, errors: list[str]) -> list[dict]:
 
 
 def load_team(repo: str) -> Team | None:
-    path = os.path.join(repo, ".claude", "team.toml")
+    path = os.path.join(repo, "team", "team.toml")
     if not os.path.isfile(path):
         return None
     team = Team(repo=repo)
@@ -94,7 +103,8 @@ def load_team(repo: str) -> Team | None:
     team.plans_dir = _str(data.get("plans_dir"))
     for m in _tables(data, "member", team.errors):
         team.members.append(Member(_str(m.get("id")), _str(m.get("name")),
-                                   _str(m.get("role")), _str(m.get("model"))))
+                                   _str(m.get("role")), _str(m.get("kind")), _str(m.get("tier")),
+                                   _str(m.get("runner")) or "host"))
     for c in _tables(data, "check", team.errors):
         team.checks.append(Check(_str(c.get("name")), _str(c.get("run"))))
     for r in _tables(data, "routine", team.errors):
@@ -121,11 +131,13 @@ def parse_front_matter(text: str) -> dict[str, str]:
 
 def check_team(repo: str) -> list[str]:
     team = load_team(repo)
+    old = os.path.exists(os.path.join(repo, ".claude", "team.toml"))
+    moved = [".claude/team.toml: team definition moved to team/team.toml"] if old else []
     if team is None:
-        return [".claude/team.toml: file not found"]
+        return moved + ([] if old else ["team/team.toml: file not found"])
     problems = list(team.errors)
     if team.errors and not (team.base_version or team.members):
-        return problems
+        return problems + moved
     if not VERSION_RE.match(team.base_version):
         problems.append(f"team.toml: base_version must be X.Y.Z, got {team.base_version!r}")
     if team.finish not in FINISH_MODES:
@@ -149,29 +161,30 @@ def check_team(repo: str) -> list[str]:
         if m.id in seen:
             problems.append(f"team.toml: duplicate member id {m.id!r}")
         seen.add(m.id)
-        for fld in ("name", "role", "model"):
+        for fld in ("name", "role"):
             if not getattr(m, fld):
                 problems.append(f"team.toml: member {label} has empty {fld}")
+        if m.kind not in KINDS:
+            problems.append(f"team.toml: member {label} kind must be one of {', '.join(KINDS)}, got {m.kind!r}")
+        elif (m.kind == "leader") != (m.role == "leader"):
+            problems.append(f"team.toml: member {label}: only the leader has kind \"leader\"")
+        if m.tier not in TIERS:
+            problems.append(f"team.toml: member {label} tier must be one of {', '.join(TIERS)}, got {m.tier!r}")
+        if m.runner not in RUNNERS:
+            problems.append(f"team.toml: member {label} runner must be one of {', '.join(RUNNERS)}, got {m.runner!r}")
         if not m.id:
             continue
-        rel = f".claude/agents/{m.id}.md"
-        apath = os.path.join(repo, rel)
-        if not os.path.isfile(apath):
-            problems.append(f"{rel}: missing agent file for member {m.id}")
-            continue
+        rel = f"team/members/{m.id}.md"
         try:
-            with open(apath, encoding="utf-8") as f:
+            with open(member_file(repo, m.id), encoding="utf-8") as f:
                 text = f.read()
+        except FileNotFoundError:
+            problems.append(f"{rel}: missing member file for member {m.id}")
+            continue
         except (OSError, UnicodeDecodeError) as e:
             problems.append(f"{rel}: cannot read: {e}")
             continue
-        fm = parse_front_matter(text)
-        if fm.get("name") != m.id:
-            problems.append(f"{rel}: front matter name must be {m.id!r}, got {fm.get('name')!r}")
-        prefix = f"{m.name} ({m.role})."
-        if not fm.get("description", "").startswith(prefix):
-            problems.append(f"{rel}: description must start with {prefix!r}")
-        if m.id == "borje" and BASE_MARKER not in text.splitlines():
+        if BASE_MARKER not in text.splitlines():
             problems.append(f"{rel}: missing line {BASE_MARKER}")
 
     spath = os.path.join(repo, ".claude", "settings.json")
@@ -193,7 +206,7 @@ def check_team(repo: str) -> list[str]:
         if c.name in names:
             problems.append(f"team.toml: duplicate check name {c.name!r}")
         names.add(c.name)
-    return problems
+    return problems + moved
 
 
 def _read_bytes(path: str) -> bytes | None:
@@ -216,10 +229,12 @@ def _settings_agent(repo: str):
 
 
 def _team_files(repo: str) -> list[str]:
-    out = [".claude/team.toml"]
-    adir = os.path.join(repo, ".claude", "agents")
-    if os.path.isdir(adir):
-        out += [f".claude/agents/{n}" for n in os.listdir(adir) if n.endswith(".md")]
+    out = ["team/team.toml"]
+    for sub, suffix in (("team/members", ".md"), (".claude/agents", ".md"),
+                        (".github/agents", ".agent.md")):
+        d = os.path.join(repo, *sub.split("/"))
+        if os.path.isdir(d):
+            out += [f"{sub}/{n}" for n in os.listdir(d) if n.endswith(suffix)]
     return out
 
 

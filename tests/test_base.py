@@ -61,7 +61,7 @@ class BaseTemplateTests(unittest.TestCase):
     def test_agents_md_section(self):
         text = read("agents-md-section.md")
         self.assertIn("## Team", text)
-        self.assertIn(".claude/team.toml", text)
+        self.assertIn("team/team.toml", text)
 
 
 if __name__ == "__main__":

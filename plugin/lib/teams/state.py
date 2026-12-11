@@ -278,7 +278,7 @@ def record(event: dict, now_ms: int, sdir: str) -> bool:
         return False
     path = session_path(sdir, sid)
     repo = find_repo_root(cwd) if isinstance(cwd, str) and cwd else None
-    in_team = repo is not None and os.path.isfile(os.path.join(repo, ".claude", "team.toml"))
+    in_team = repo is not None and os.path.isfile(os.path.join(repo, "team", "team.toml"))
     if not in_team and not os.path.exists(path):
         return False
     with locked(sdir):

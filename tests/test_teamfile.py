@@ -29,6 +29,34 @@ class TeamFileTests(unittest.TestCase):
             )
         lines = [next(p for p in problems if n in p) for n in ("finish", "leader", "ulla.md", '"agent"')]
         self.assertEqual(len(set(lines)), 4)
+        self.assertTrue(any("runner" in p for p in problems), problems)
+
+    def test_old_location_reported(self):
+        repo = self.repo("repo_ok")
+        with open(os.path.join(repo, ".claude", "team.toml"), "w") as f:
+            f.write("x = 1\n")
+        self.assertIn(".claude/team.toml: team definition moved to team/team.toml", check_team(repo))
+
+    def test_bad_runner_reported(self):
+        repo = self.repo("repo_ok")
+        path = os.path.join(repo, "team", "team.toml")
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text.replace('runner = "codex"', 'runner = "gpt"'))
+        self.assertTrue(any("runner" in p and "gpt" in p for p in check_team(repo)))
+
+    def test_member_file_marker_required(self):
+        repo = self.repo("repo_ok")
+        with open(os.path.join(repo, "team", "members", "ulla.md"), "w") as f:
+            f.write("Hardware.\n")
+        problems = check_team(repo)
+        self.assertTrue(any("team/members/ulla.md" in p and "base above" in p for p in problems), problems)
+
+    def test_agent_files_not_required(self):
+        repo = self.repo("repo_ok")
+        os.remove(os.path.join(repo, ".claude", "agents", "ulla.md"))
+        self.assertEqual(check_team(repo), [])
 
     def test_no_team_returns_none(self):
         with tempfile.TemporaryDirectory() as d:
@@ -36,8 +64,8 @@ class TeamFileTests(unittest.TestCase):
 
     def test_broken_toml_does_not_raise(self):
         with tempfile.TemporaryDirectory() as d:
-            os.makedirs(os.path.join(d, ".claude"))
-            with open(os.path.join(d, ".claude", "team.toml"), "w") as f:
+            os.makedirs(os.path.join(d, "team"))
+            with open(os.path.join(d, "team", "team.toml"), "w") as f:
                 f.write("= =")
             team = load_team(d)
             self.assertIsNotNone(team)
@@ -45,14 +73,14 @@ class TeamFileTests(unittest.TestCase):
 
     def test_find_repo_root(self):
         repo = self.repo("repo_ok")
-        sub = os.path.join(repo, ".claude", "agents")
+        sub = os.path.join(repo, "team", "members")
         self.assertEqual(find_repo_root(sub), repo)
         with tempfile.TemporaryDirectory() as d:
             self.assertIsNone(find_repo_root(d))
 
-    def test_unreadable_agent_file_reported(self):
+    def test_unreadable_member_file_reported(self):
         repo = self.repo("repo_ok")
-        with open(os.path.join(repo, ".claude", "agents", "ulla.md"), "wb") as f:
+        with open(os.path.join(repo, "team", "members", "ulla.md"), "wb") as f:
             f.write(b"\xff\xfe\x80bad")
         problems = check_team(repo)
         self.assertTrue(any("cannot read" in p for p in problems), problems)
