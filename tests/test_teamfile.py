@@ -1,0 +1,66 @@
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+
+from tests.helpers import make_repo
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "plugin", "lib"))
+
+from teams.teamfile import check_team, find_repo_root, load_team  # noqa: E402
+
+
+class TeamFileTests(unittest.TestCase):
+    def repo(self, name):
+        repo = make_repo(name)
+        self.addCleanup(__import__("shutil").rmtree, os.path.dirname(repo), True)
+        return repo
+
+    def test_ok_repo_has_no_problems(self):
+        self.assertEqual(check_team(self.repo("repo_ok")), [])
+
+    def test_check_reports_all(self):
+        problems = check_team(self.repo("repo_broken"))
+        for needle in ("finish", "leader", "ulla.md", '"agent"'):
+            self.assertEqual(
+                len([p for p in problems if needle in p]) >= 1, True, (needle, problems)
+            )
+        lines = [next(p for p in problems if n in p) for n in ("finish", "leader", "ulla.md", '"agent"')]
+        self.assertEqual(len(set(lines)), 4)
+
+    def test_no_team_returns_none(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertIsNone(load_team(d))
+
+    def test_broken_toml_does_not_raise(self):
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, ".claude"))
+            with open(os.path.join(d, ".claude", "team.toml"), "w") as f:
+                f.write("= =")
+            team = load_team(d)
+            self.assertIsNotNone(team)
+            self.assertTrue(team.errors)
+
+    def test_find_repo_root(self):
+        repo = self.repo("repo_ok")
+        sub = os.path.join(repo, ".claude", "agents")
+        self.assertEqual(find_repo_root(sub), repo)
+        with tempfile.TemporaryDirectory() as d:
+            self.assertIsNone(find_repo_root(d))
+
+    def test_cli_exit_codes(self):
+        script = os.path.join(ROOT, "plugin", "bin", "team.py")
+        ok = subprocess.run([sys.executable, "-I", script, "check", self.repo("repo_ok")],
+                            capture_output=True, text=True, cwd=ROOT)
+        self.assertEqual(ok.returncode, 0, ok.stderr)
+        self.assertEqual(ok.stdout.strip(), "ok")
+        bad = subprocess.run([sys.executable, "-I", script, "check", self.repo("repo_broken")],
+                             capture_output=True, text=True, cwd=ROOT)
+        self.assertEqual(bad.returncode, 1)
+        self.assertTrue(bad.stdout.strip())
+
+
+if __name__ == "__main__":
+    unittest.main()

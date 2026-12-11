@@ -1,0 +1,1 @@
+{"name":"herdr","owner":{"name":"Iceberg Engineering"},"plugins":[{"name":"teams","source":"./plugin","description":"Per-project agent teams led by Börje"}]}

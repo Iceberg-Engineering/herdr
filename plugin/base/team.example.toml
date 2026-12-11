@@ -1,0 +1,24 @@
+# Copy to .claude/team.toml in your project.
+base_version = "0.1.0"          # plugin version this team was generated from (X.Y.Z)
+project = "moomin_collection"   # project name
+finish = "pr"                   # how work is finished: "merge" | "pr"
+share_status = false
+repos = ["."]                   # disc golf: [".", "../disc_golf_sw"]
+plans_dir = "docs/plans"
+
+# Exactly one leader, id "borje". Each member needs .claude/agents/<id>.md.
+[[member]]
+id = "borje"
+name = "Börje"
+role = "leader"
+model = "opus"
+
+# Verification commands (names unique).
+[[check]]
+name = "tests"
+run = "npm test"
+
+# Scheduled routines; agent must be "general-purpose".
+[[routine]]
+name = "moomin-sync"
+agent = "general-purpose"
