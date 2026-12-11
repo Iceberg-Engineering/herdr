@@ -14,8 +14,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RECORD = os.path.join(ROOT, "plugin", "bin", "record.py")
 HOOKS = os.path.join(ROOT, "plugin", "hooks", "hooks.json")
 COPILOT_HOOKS = os.path.join(ROOT, "plugin", "copilot-hooks.json")
-COMMAND = 'python3 -I "${CLAUDE_PLUGIN_ROOT}/bin/record.py" --tool claude'
-COPILOT_COMMAND = 'python3 -I "${PLUGIN_ROOT}/bin/record.py" --tool copilot'
+COMMAND = 'python3 -I "${CLAUDE_PLUGIN_ROOT}/bin/record.py" --tool claude || true'
+COPILOT_COMMAND = 'python3 -I "${PLUGIN_ROOT}/bin/record.py" --tool copilot || true'
 EVENTS = ["SessionStart", "UserPromptSubmit", "PreToolUse", "SubagentStart",
           "SubagentStop", "Stop", "Notification", "SessionEnd"]
 
@@ -156,6 +156,26 @@ class RecordHookTests(unittest.TestCase):
             self.assertEqual(entries, [{"type": "command", "bash": COPILOT_COMMAND,
                                         "timeoutSec": 5}], event)
             self.assertNotIn("async", entries[0], event)
+
+    def test_every_hook_command_ends_with_or_true(self):
+        with open(HOOKS, encoding="utf-8") as f:
+            claude = [h["command"] for groups in json.load(f)["hooks"].values()
+                      for g in groups for h in g["hooks"]]
+        with open(COPILOT_HOOKS, encoding="utf-8") as f:
+            copilot = [h["bash"] for entries in json.load(f)["hooks"].values() for h in entries]
+        self.assertEqual(len(claude), len(EVENTS))
+        self.assertEqual(len(copilot), len(EVENTS))
+        for cmd in claude + copilot:
+            self.assertTrue(cmd.endswith(" || true"), cmd)
+
+    def test_copilot_command_exits_zero_without_plugin_root(self):
+        with open(COPILOT_HOOKS, encoding="utf-8") as f:
+            cmd = json.load(f)["hooks"]["PreToolUse"][0]["bash"]
+        env = {k: v for k, v in os.environ.items() if k != "PLUGIN_ROOT"}
+        env["XDG_STATE_HOME"] = self.xdg
+        r = subprocess.run(["sh", "-c", cmd], input=b"{}", env=env, capture_output=True,
+                           timeout=10)
+        self.assertEqual(r.returncode, 0)
 
 
 if __name__ == "__main__":

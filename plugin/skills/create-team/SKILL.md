@@ -62,23 +62,20 @@ Write only the neutral files by hand. Never write `.claude/agents/` or `.github/
 3. **`.claude/settings.json`**: set `"agent": "borje"`. Keep every other key as it is; create the file if it does not exist. This makes plain `claude` start as Börje. Copilot has no repo default agent; the `AGENTS.md` section tells people to start with `copilot --agent borje`.
 4. **`AGENTS.md`**: add the `## Team` section from `<plugin>/base/agents-md-section.md` with `{{plans_dir}}` filled, or replace an existing `## Team` section with it. Create `AGENTS.md` if it does not exist.
 5. **Old references.** Replace every reference to an earlier team in `AGENTS.md`, `CLAUDE.md`, READMEs and docs: `claude --agent leader`, old role names and old member names in their old roles.
-6. **Generate** the tool files:
+6. **Replace an existing team**, before generating. If the repo already has a team the user named (an older agent setup), list its files and ask the user before deleting any of them. For eurobonus this includes `scripts/sync-agents.mjs`, `agents/` and `agent-names.md`. Old agent files in `.claude/agents/` or `.github/agents/` that are not members of the new team must go too, again after the user agrees. If `team.py check` reports that the team definition moved, move its content into `team/team.toml` and delete the old file.
+7. **Generate** the tool files:
 
    ```
    python3 -I <plugin>/bin/team.py generate .
    ```
 
-   It writes `.claude/agents/<id>.md` and `.github/agents/<id>.agent.md` for every member and prints their paths. If it prints problems, fix `team/` and run it again.
+   It writes `.claude/agents/<id>.md` and `.github/agents/<id>.agent.md` for every member and prints their paths. If it prints problems, fix `team/` and run it again. A problem `exists and is not generated; move or delete it first` means a hand-written agent file is in the way: ask the user whether to move or delete it, then run it again.
 
 ## 5. Permission rules
 
 Read the project's permission rules (for example `permissions` in `.claude/settings.json`, and any other tool's settings in the repo). Tell the user about every rule that conflicts with the finish mode: `merge` needs pushing a branch and fast-forwarding `main`; `pr` needs pushing a branch and opening a pull request. The user decides what to change. Do not change permission rules on your own.
 
-## 6. Replace an existing team
-
-If the repo already has a team the user named (an older agent setup), list its files and ask the user before deleting any of them. For eurobonus this includes `scripts/sync-agents.mjs`, `agents/` and `agent-names.md`. Old agent files in `.claude/agents/` or `.github/agents/` that are not members of the new team must go too, again after the user agrees. If `team.py check` reports that the team definition moved, move its content into `team/team.toml` and delete the old file.
-
-## 7. Check
+## 6. Check
 
 Run:
 
@@ -96,11 +93,11 @@ python3 -I <plugin>/bin/team.py drift . <entry>
 
 It must print `same` for each of them.
 
-## 8. Commit or open a PR
+## 7. Commit or open a PR
 
 Ask the user: one commit, or a pull request. Then:
 
-- Add files by name: `team/team.toml`, each `team/members/<id>.md`, each generated `.claude/agents/<id>.md` and `.github/agents/<id>.agent.md`, `.claude/settings.json`, `AGENTS.md`, the plan file for greenfield, and each file you changed or deleted in steps 4 to 6. Never use `git add -A` or `git add .`. Check `git status` before committing so nothing unexpected goes in.
+- Add files by name: `team/team.toml`, each `team/members/<id>.md`, each generated `.claude/agents/<id>.md` and `.github/agents/<id>.agent.md`, `.claude/settings.json`, `AGENTS.md`, the plan file for greenfield, and each file you changed or deleted in steps 4 and 5. Never use `git add -A` or `git add .`. Check `git status` before committing so nothing unexpected goes in.
 - For a pull request, commit on a new branch (for example `chore/create-team`). Push it and open the pull request only when the user says so. Never push otherwise.
 - For a multi-repo team, commit in every repo the same way.
 

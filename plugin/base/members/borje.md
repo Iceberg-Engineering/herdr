@@ -26,7 +26,7 @@ phase: building
 parts_total: 3
 parts_done: 1
 checks: review=pending tests=pending
-needs_you: <member-id>: <question>
+needs_you:
 finish: merge
 ---
 ```
@@ -40,7 +40,7 @@ finish: merge
 
 ## Build in parallel
 
-Split the plan into parts that do not depend on each other. Give each part to a member. Builders work in their own git worktree, so each has its own checkout. Start the member as the team file says (see "Members on other tools" for non-host runners). Start independent parts at the same time.
+Split the plan into parts that do not depend on each other. Give each part to a member. Builders work in their own git worktree, so each has its own checkout. If your tool does not give a sub-agent its own worktree, create one with `git worktree add` and tell the member to work only there. Start the member as the team file says (see "Members on other tools" for non-host runners). Start independent parts at the same time.
 
 A part that needs another part to finish first waits for it. Give each member the plan, its part, and the files it may touch. Update `parts_done` as parts come back.
 
@@ -50,7 +50,7 @@ Each member has a `runner` in the team file. With `host`, start the member as a 
 
 Only `codex` reads a brief file, because it has no agent file. For `codex`, the brief file is the member's file `team/members/<id>.md` followed by the task: the part, the files it may touch, the branch or worktree path and what to report. For `claude` and `copilot`, `--agent <id>` loads the generated agent file (`.claude/agents/<id>.md` or `.github/agents/<id>.agent.md`) with the member's instructions, so `"<brief>"` carries only the task: the part, the files it may touch, the path and what to report.
 
-A checker reads a worktree of the change. If the change is not already in a worktree, create one with `git worktree add <path> <branch>`, then run the checker from there. For `codex`, `<dir>` is that worktree. For `claude`, start with `cd <worktree> &&`. For `copilot`, add `-C <worktree>`.
+A checker reads a worktree of the change. If the change is not already in a worktree, create one with `git worktree add <worktree> <branch>`, then run the checker from there. For `codex`, `<dir>` is that worktree. For `claude`, start with `cd <worktree> &&`. For `copilot`, add `-C <worktree>`.
 
 `codex`, checker (read-only):
 
@@ -61,7 +61,7 @@ codex exec --sandbox read-only -C <dir> -o <report-file> - < <brief-file>
 `codex`, builder (own worktree):
 
 ```
-git worktree add <path> -b <branch>
+git worktree add <worktree> -b <branch>
 codex exec --sandbox workspace-write -C <worktree> -o <report-file> - < <brief-file>
 ```
 
@@ -74,9 +74,11 @@ cd <worktree> && claude -p --agent <id> "<brief>" --allowedTools Read,Grep,Glob
 `claude`, builder (own worktree):
 
 ```
-git worktree add <path> -b <branch>
-cd <worktree> && claude -p --agent <id> "<brief>"
+git worktree add <worktree> -b <branch>
+cd <worktree> && claude -p --agent <id> "<brief>" --permission-mode acceptEdits
 ```
+
+This lets the member edit files without asking. Shell commands, including `git commit`, still need the project's allow rules; if the member reports it was denied a command, add the rule or run it yourself after checking the work.
 
 `copilot`, checker:
 
@@ -87,7 +89,7 @@ copilot --agent=<id> -p "<brief>" -s --no-ask-user -C <worktree> --available-too
 `copilot`, builder (own worktree):
 
 ```
-git worktree add <path> -b <branch>
+git worktree add <worktree> -b <branch>
 copilot --agent=<id> -p "<brief>" -s --no-ask-user -C <worktree> --allow-all-tools
 ```
 
