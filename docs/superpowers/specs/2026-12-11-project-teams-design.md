@@ -1,6 +1,6 @@
 # Project teams: design
 
-Date: 2026-12-11. Status: approved by Linus, 2026-12-11.
+Date: 2026-12-11. Status: approved by Linus, 2026-12-11; amendment 3.11 approved by Linus, 2026-12-11.
 Owner: Linus (lisberg). Second user: Kristofer (disc golf).
 
 ## 1. Intent
@@ -287,6 +287,51 @@ The remaining project AGENTS.md references to the old team
 (`wow_addons`, `Fitness_meals` incl. `docs/handoff/standing-rules.md`,
 `moomin_collection`) are fixed as part of each project's `create team`.
 
+### 3.11 Tool-agnostic teams (amendment, 2026-12-11)
+
+Added by Linus after approval: teams must not be tied to Claude Code. Two
+needs, both required:
+
+1. **Members on another tool.** For example a second reviewer on Codex, for a
+   different perspective, while Börje runs in Claude.
+2. **The whole team in GitHub Copilot.** At work Linus only has Copilot, used
+   as Copilot CLI inside Herdr. The work machine can install the base from
+   `Iceberg-Engineering/herdr`, and the work repos may carry team files.
+
+Decisions:
+
+- **One neutral team definition per repo.** `.claude/team.toml` moves to
+  `team/team.toml`; each member's instructions live in
+  `team/members/<id>.md` (tool-neutral Markdown, base part above the marker,
+  project part below). This is the source of truth.
+- **Generated tool files, committed.** `create team` and `update team` write
+  each supported tool's files from the definition: `.claude/agents/<id>.md`
+  (Claude Code) and `.github/agents/<id>.agent.md` (Copilot CLI, also used
+  by VS Code chat and Copilot's cloud agent). A `generate` command does this
+  deterministically, so it can run without the plugin's skills, and `check`
+  fails when generated files are out of step with the definition. Claude's
+  default agent stays `.claude/settings.json` `"agent": "borje"`; Copilot's
+  start is `copilot --agent borje` (or Copilot's repo-level default, if it
+  has one), written in AGENTS.md.
+- **Runner per member.** `runner = "host"` (default): a sub-agent of the tool
+  Börje runs in. `runner = "codex" | "claude" | "copilot"`: Börje starts it
+  from the shell in non-interactive mode (`codex exec`, `claude -p --agent
+  <id>`, `copilot --agent <id> --prompt`), read-only for checkers, in its own
+  worktree with write access for builders. The member's brief is the same
+  text either way; the instruction file is passed or generated for that tool.
+- **The base ships as two plugins** from the same `herdr` repo, sharing code
+  and texts: a Claude Code plugin and a Copilot CLI plugin. Both provide
+  `create team` / `update team` and the recorder hooks.
+- **The strip covers both hosts.** The recorder gets a Copilot adapter (Copilot
+  CLI hooks: same JSON shape family as Claude Code's, loaded from plugins or
+  `.github/hooks/`). `status.json` stays the single contract and gains a
+  `tool` per team and a `runner` per member. Members run through another
+  tool's CLI show as Börje's shell step while they run; their tokens are read
+  from that tool's own session log where it has one, else shown as unknown.
+- **Copilot hooks run synchronously and can block.** The recorder must stay
+  fast under Copilot: bounded lock wait (give up after about 2 s), bounded
+  transcript reads per call, never exit 2, never print a decision.
+
 ## 4. Approaches considered
 
 ### 4.1 Per-project vs shared team
@@ -335,6 +380,14 @@ did not fit projects as different as a PCB and a web app.
 - **Chosen: routines name `--agent general-purpose` explicitly.**
 - Run as Börje: heavier, mixes untrusted input with a leader that starts
   agents.
+
+### 4.8 Tool-agnostic teams
+
+- Separate hand-written teams per tool: they would drift apart at once.
+- One tool's files as the source, converted for the others: ties the format
+  to one vendor's quirks.
+- **Chosen: a neutral definition with generated, committed tool files**, and
+  a runner per member for cross-tool members.
 
 ## 5. Constraints and lessons
 
