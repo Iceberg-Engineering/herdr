@@ -235,5 +235,44 @@ class PendingTests(StateBase):
         self.assertEqual(self.session()["pending"], [])
 
 
+class TurnScopeTests(StateBase):
+    def test_late_agent_pre_tool_use_after_subagent_stop(self):
+        repo = self.repo()
+        for i, name in enumerate(["01_session_start", "02_user_prompt", "04_subagent_start",
+                                  "06_subagent_stop", "03_pre_tool_agent"]):
+            record(payload(name, repo), NOW + i * 1000, self.sdir)
+        s = self.session()
+        self.assertEqual(s["runs"]["a1"]["task"], "USB pin budget")
+        self.assertEqual(s["runs"]["a1"]["status"], "done")
+        self.assertEqual(s["pending"], [])
+
+    def test_task_less_run_from_previous_turn_not_filled(self):
+        repo = self.repo()
+        for i, name in enumerate(["01_session_start", "02_user_prompt", "04_subagent_start",
+                                  "06_subagent_stop", "07_stop"]):
+            record(payload(name, repo), NOW + i * 1000, self.sdir)
+        record(payload("02_user_prompt", repo), NOW + 10_000, self.sdir)
+        record(payload("03_pre_tool_agent", repo), NOW + 11_000, self.sdir)
+        s = self.session()
+        self.assertIsNone(s["runs"]["a1"]["task"])
+        self.assertEqual([p["description"] for p in s["pending"]], ["USB pin budget"])
+
+    def test_stale_stop_keeps_pending(self):
+        repo = self.repo()
+        self.replay(repo, FULL_RUN[:3])
+        record(payload("07_stop", repo), NOW + 1500, self.sdir)
+        s = self.session()
+        self.assertEqual(len(s["pending"]), 1)
+        self.assertEqual(s["main"]["status"], "working")
+
+    def test_stale_user_prompt_keeps_pending_and_turn(self):
+        repo = self.repo()
+        self.replay(repo, FULL_RUN[:3])
+        record(payload("02_user_prompt", repo), NOW + 500, self.sdir)
+        s = self.session()
+        self.assertEqual(len(s["pending"]), 1)
+        self.assertEqual(s["main"]["turn_started_at"], NOW + 1000)
+
+
 if __name__ == "__main__":
     unittest.main()

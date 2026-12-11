@@ -76,12 +76,16 @@ def _run(now_ms: int, status: str, transcript=None) -> dict:
             "counted_at": None, "status_at": now_ms}
 
 
+def _stale(run: dict, now_ms: int) -> bool:
+    return now_ms < int(run.get("status_at") or 0)
+
+
 def _set_status(run: dict, status: str, now_ms: int) -> None:
     """Async hooks can arrive out of order: a finished run stays finished, and an
     event older than the run's last status change does not override it."""
     if run.get("ended") is not None:
         return
-    if now_ms < int(run.get("status_at") or 0):
+    if _stale(run, now_ms):
         return
     run["status"] = status
     run["status_at"] = now_ms
@@ -132,10 +136,13 @@ def _sub_run(s: dict, aid: str, atype, now_ms: int, ev: dict) -> dict:
 
 
 def _fill_task(s: dict, stype: str, description) -> bool:
-    """Give an Agent call's description to the oldest running run of that type
-    still without a task (its SubagentStart was processed first)."""
+    """Give an Agent call's description to the oldest run of that type started in
+    the current turn and still without a task (its SubagentStart, and maybe its
+    SubagentStop, were processed first)."""
+    since = int(s["main"].get("turn_started_at") or 0)
     waiting = [r for r in s["runs"].values()
-               if r.get("type") == stype and r.get("task") is None and r.get("ended") is None]
+               if r.get("type") == stype and r.get("task") is None
+               and int(r.get("started") or 0) >= since]
     if not waiting:
         return False
     min(waiting, key=lambda r: r.get("started") or 0)["task"] = description or None
@@ -202,15 +209,17 @@ def _apply(sdir: str, s: dict, ev: dict, now_ms: int) -> None:
     if name == "SessionStart":
         _set_status(main, "waiting", now_ms)
     elif name == "UserPromptSubmit":
+        if not _stale(main, now_ms):
+            main["turn_started_at"] = now_ms
+            s["pending"] = []
         _set_status(main, "working", now_ms)
-        s["pending"] = []
     elif name == "PreToolUse":
         tool = ev.get("tool_name")
         tool = tool if isinstance(tool, str) else ""
         inp = ev.get("tool_input")
         inp = inp if isinstance(inp, dict) else {}
         target = _sub_run(s, aid, atype, now_ms, ev) if aid else main
-        if target.get("ended") is None and now_ms >= int(target.get("status_at") or 0):
+        if target.get("ended") is None and not _stale(target, now_ms):
             _set_status(target, "working", now_ms)
             target["step"] = describe_step(tool, inp)
         if aid is None and tool in AGENT_TOOLS:
@@ -241,8 +250,9 @@ def _apply(sdir: str, s: dict, ev: dict, now_ms: int) -> None:
             run["transcript"] = tp
         _recount(run, now_ms)
     elif name == "Stop":
+        if not _stale(main, now_ms):
+            s["pending"] = []
         _set_status(main, "waiting", now_ms)
-        s["pending"] = []
         _recount(main, now_ms)
         _append_history(sdir, s, now_ms)
     elif name == "Notification":
