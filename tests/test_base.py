@@ -96,8 +96,16 @@ class BaseTemplateTests(unittest.TestCase):
         base = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "plugin", "base")
         for root, _, files in os.walk(base):
             for name in files:
+                if name == "CHANGELOG.md":
+                    continue
                 with open(os.path.join(root, name), encoding="utf-8") as f:
                     self.assertNotIn("gemini", f.read().lower(), name)
+
+    def test_changelog_011_states_gemini_migration(self):
+        text = read("CHANGELOG.md")
+        entry = text[text.index("## 0.1.1"):text.index("## 0.1.0")]
+        self.assertIn("gemini", entry)
+        self.assertIn("antigravity", entry)
 
     def test_minor_fixes(self):
         text = read("members", "borje.md")
