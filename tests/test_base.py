@@ -17,9 +17,10 @@ def read(*parts):
 
 class BaseTemplateTests(unittest.TestCase):
     def test_borje_sections_in_order(self):
-        text = read("borje.md")
+        text = read("members", "borje.md")
         headings = ["## Who you are", "## Plan together", "## Build in parallel",
-                    "## Check", "## Finish", "## Small tasks", "## Doing work yourself",
+                    "## Members on other tools", "## Check", "## Finish",
+                    "## Small tasks", "## Doing work yourself",
                     "## When a member needs the user", "## Growing the team",
                     "## Safety", MARKER, "## This project"]
         pos = -1
@@ -27,26 +28,61 @@ class BaseTemplateTests(unittest.TestCase):
             idx = text.find("\n" + h + "\n")
             self.assertGreater(idx, pos, h)
             pos = idx
-        self.assertIn("name: borje", text)
-        self.assertIn("model: opus", text)
+        self.assertTrue(text.startswith("# {{name}} \u2014 {{role}}\n"))
 
-    def test_archetypes_front_matter(self):
+    def test_members_neutral_form(self):
+        for a in ARCHETYPES | {"borje"}:
+            text = read("members", a + ".md")
+            self.assertTrue(text.startswith("# {{name}} \u2014 {{role}}\n\n"), a)
+            self.assertRegex(text.split("\n")[2], r"^[^.]+\.", a)
+            self.assertNotIn("Claude Code", text, a)
+
+    def test_no_tool_front_matter_in_members(self):
+        for a in ARCHETYPES | {"borje"}:
+            text = read("members", a + ".md")
+            self.assertFalse(text.startswith("---"), a)
+            for key in ("\nname:", "\nmodel:", "\nisolation:", "\ndescription:"):
+                self.assertNotIn(key, text, a)
+
+    def test_archetypes_report_back(self):
         for a in ARCHETYPES:
-            text = read("archetypes", a + ".md")
-            self.assertIn("\nname: {{name}}\n", text, a)
-            self.assertRegex(text, r'\ndescription: "\{\{name\}\} \(\{\{role\}\}\)\.', a)
-            self.assertIn("\nmodel: {{model}}\n", text, a)
-            self.assertIn("Report back to Börje; you cannot talk to the user.", text, a)
+            self.assertIn("Report back to B\u00f6rje; you cannot talk to the user.",
+                          read("members", a + ".md"), a)
 
-    def test_builders_use_worktree(self):
-        found = {a for a in ARCHETYPES
-                 if "isolation: worktree" in read("archetypes", a + ".md")}
-        self.assertEqual(found, BUILDERS)
+    def test_member_files_match_archetypes(self):
         self.assertEqual(
-            {f[:-3] for f in os.listdir(os.path.join(BASE, "archetypes"))}, ARCHETYPES)
+            {f[:-3] for f in os.listdir(os.path.join(BASE, "members"))},
+            ARCHETYPES | {"borje"})
+        self.assertFalse(os.path.exists(os.path.join(BASE, "archetypes")))
+
+    def test_runner_commands_present(self):
+        text = read("members", "borje.md")
+        for cmd in [
+            "codex exec --sandbox read-only -C <dir> -o <report-file> - < <brief-file>",
+            "git worktree add <path> -b <branch>",
+            "codex exec --sandbox workspace-write -C <worktree> -o <report-file> - < <brief-file>",
+            'claude -p --agent <id> "<brief>"',
+            "--allowedTools Read,Grep,Glob",
+            "cd <worktree> &&",
+            'copilot --agent=<id> -p "<brief>" -s --no-ask-user',
+            "--available-tools=view,glob,grep",
+            "-C <worktree> --allow-all-tools",
+            "a sub-agent of the tool you run in",
+        ]:
+            self.assertIn(cmd, text, cmd)
+        self.assertIn("not tracked", text)
+
+    def test_minor_fixes(self):
+        text = read("members", "borje.md")
+        self.assertIn("needs_you: <member-id>: <question>", text)
+        self.assertIn("phase: planning", text)
+        self.assertIn("phase: building", text)
+        self.assertIn("For example,", text)
+        self.assertNotIn("update team", text.split(MARKER)[0])
+        self.assertNotIn("RPG", text)
 
     def test_only_known_placeholders(self):
-        known = {"name", "role", "model", "project"}
+        known = {"name", "role", "project", "plans_dir"}
         for dirpath, _, files in os.walk(BASE):
             for f in files:
                 with open(os.path.join(dirpath, f), encoding="utf-8") as fh:
@@ -62,6 +98,10 @@ class BaseTemplateTests(unittest.TestCase):
         text = read("agents-md-section.md")
         self.assertIn("## Team", text)
         self.assertIn("team/team.toml", text)
+        self.assertIn("{{plans_dir}}", text)
+        self.assertIn("copilot --agent borje", text)
+        self.assertIn(".github/agents/", text)
+        self.assertIn(".claude/agents/", text)
 
 
 if __name__ == "__main__":
