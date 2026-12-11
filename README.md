@@ -46,7 +46,7 @@ Create or update a team from inside the project repo by asking the agent:
 
 Start a team:
 
-- Claude Code: plain `claude`. Börje is the default agent in the repo.
+- Claude Code: plain `claude`. Börje is the default agent because `create-team` sets `"agent": "borje"` in `.claude/settings.json`.
 - Copilot CLI: `copilot --agent borje`.
 
 ## State
