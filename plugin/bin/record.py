@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
-"""Claude Code hook: record team activity and rewrite status.json.
+"""Claude Code / Copilot CLI hook: record team activity and rewrite status.json.
 
-Never blocks, never prints, never fails: output goes to devnull, every
-error is swallowed and the process always exits 0.
+Usage: record.py [--tool claude|copilot]   (default claude; payload on stdin)
+
+Never prints, never fails: output goes to devnull, every error is swallowed and
+the process always exits 0 (Copilot denies the tool call when a PreToolUse hook
+exits non-zero). Waits at most about 2 s for the state lock, then gives up.
 """
 import os
 import sys
@@ -23,10 +26,14 @@ try:
     from teams.snapshot import write_snapshot
     from teams.state import record, state_dir
 
+    args = sys.argv[1:]
+    tool = "claude"
+    if len(args) == 2 and args[0] == "--tool" and args[1] in ("claude", "copilot"):
+        tool = args[1]
     event = json.loads(sys.stdin.buffer.read().decode("utf-8"))
     now_ms = int(time.time() * 1000)
     sdir = state_dir()
-    if record(event, now_ms, sdir):
+    if record(event, now_ms, sdir, tool):
         write_snapshot(sdir, now_ms)
 except BaseException:
     pass

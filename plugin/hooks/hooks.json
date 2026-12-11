@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/bin/record.py\"",
+            "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/bin/record.py\" --tool claude",
             "async": true,
             "timeout": 10
           }
@@ -17,7 +17,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/bin/record.py\"",
+            "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/bin/record.py\" --tool claude",
             "async": true,
             "timeout": 10
           }
@@ -29,7 +29,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/bin/record.py\"",
+            "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/bin/record.py\" --tool claude",
             "async": true,
             "timeout": 10
           }
@@ -41,7 +41,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/bin/record.py\"",
+            "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/bin/record.py\" --tool claude",
             "async": true,
             "timeout": 10
           }
@@ -53,7 +53,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/bin/record.py\"",
+            "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/bin/record.py\" --tool claude",
             "async": true,
             "timeout": 10
           }
@@ -65,7 +65,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/bin/record.py\"",
+            "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/bin/record.py\" --tool claude",
             "async": true,
             "timeout": 10
           }
@@ -77,7 +77,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/bin/record.py\"",
+            "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/bin/record.py\" --tool claude",
             "async": true,
             "timeout": 10
           }
@@ -89,7 +89,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/bin/record.py\"",
+            "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/bin/record.py\" --tool claude",
             "async": true,
             "timeout": 10
           }

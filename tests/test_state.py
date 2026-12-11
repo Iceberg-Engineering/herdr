@@ -4,8 +4,9 @@ import shutil
 import tempfile
 import unittest
 
-from teams.state import record, state_dir
-from tests.helpers import FIXTURES, FULL_RUN, make_repo, payload
+from teams.snapshot import build_snapshot
+from teams.state import normalize, record, state_dir
+from tests.helpers import COPILOT_PAYLOADS, COPILOT_RUN, FIXTURES, FULL_RUN, make_repo, payload
 
 NOW = 1_800_000_000_000
 
@@ -272,6 +273,106 @@ class TurnScopeTests(StateBase):
         s = self.session()
         self.assertEqual(len(s["pending"]), 1)
         self.assertEqual(s["main"]["turn_started_at"], NOW + 1000)
+
+
+class CopilotTests(StateBase):
+    def replay_copilot(self, repo, names=COPILOT_RUN, start=NOW):
+        for i, name in enumerate(names):
+            ev = payload(name, repo, payloads=COPILOT_PAYLOADS)
+            self.assertTrue(record(ev, start + i * 1000, self.sdir, tool="copilot"), name)
+
+    def test_copilot_payloads(self):
+        repo = self.repo()
+        self.replay_copilot(repo, COPILOT_RUN[:7])
+        s = self.session("c1")
+        self.assertEqual(s["tool"], "copilot")
+        run = s["runs"]["ca1"]
+        self.assertEqual(run["type"], "ulla")
+        self.assertEqual(run["status"], "done")
+        self.assertEqual(run["ended"], NOW + 5000)
+        self.assertNotIn("subagents", run.get("transcript") or "")
+        self.assertEqual(s["main"]["status"], "waiting")
+        self.assertEqual(s["main"]["step"], "running git status")
+        self.assertIsNone(s["main_type"])
+        t = build_snapshot(self.sdir, NOW + 10_000)["teams"][0]
+        self.assertEqual(t["tool"], "copilot")
+        self.assertIsNone(t["tokens"])
+        ulla = next(m for m in t["members"] if m["id"] == "ulla")
+        self.assertEqual(ulla["status"], "done")
+        for m in t["members"]:
+            self.assertIsNone(m["tokens"], m["id"])
+
+    def test_copilot_session_end(self):
+        repo = self.repo()
+        self.replay_copilot(repo)
+        s = self.session("c1")
+        self.assertEqual(s["ended"], NOW + 7000)
+        self.assertEqual(s["main"]["status"], "done")
+
+    def test_copilot_history_tokens_null(self):
+        repo = self.repo()
+        self.replay_copilot(repo, COPILOT_RUN[:6])
+        with open(os.path.join(repo, "docs", "plans", "2026-12-11-daily-limit.md"), "w") as f:
+            f.write(DONE_PLAN)
+        record(payload("07_stop", repo, payloads=COPILOT_PAYLOADS), NOW + 10_000, self.sdir,
+               tool="copilot")
+        with open(os.path.join(self.sdir, "history.json"), encoding="utf-8") as f:
+            hist = json.load(f)
+        self.assertEqual(len(hist), 1)
+        self.assertIsNone(hist[0]["tokens"])
+
+    def test_claude_session_tool(self):
+        repo = self.repo()
+        self.replay(repo, FULL_RUN[:1])
+        self.assertEqual(self.session()["tool"], "claude")
+        self.assertEqual(build_snapshot(self.sdir, NOW)["teams"][0]["tool"], "claude")
+
+    def test_normalize_copilot(self):
+        ev = normalize({"hook_event_name": "SubagentStart", "session_id": "c1",
+                        "timestamp": "2026-12-11T10:00:03.000Z", "cwd": "/r",
+                        "agent_id": "x", "agent_name": "ulla",
+                        "tool_input": '{"command": "ls"}'}, "copilot")
+        self.assertNotIn("timestamp", ev)
+        self.assertEqual(ev["agent_type"], "ulla")
+        self.assertNotIn("transcript_path", ev)
+        self.assertEqual(ev["tool_input"], {"command": "ls"})
+        kept = normalize({"agent_type": "custom", "agent_name": "ulla"}, "copilot")
+        self.assertEqual(kept["agent_type"], "custom")
+
+    def test_normalize_claude_untouched(self):
+        ev = {"hook_event_name": "Stop", "session_id": "s1", "agent_name": "x",
+              "timestamp": "t"}
+        self.assertEqual(normalize(ev, "claude"), ev)
+
+    def test_camelcase_payload(self):
+        repo = self.repo()
+        ev = {"sessionId": "c2", "timestamp": 1_800_000_000_000, "cwd": repo,
+              "toolName": "bash", "toolArgs": '{"command": "ls"}',
+              "agentId": "x1", "agentType": "ulla", "parentAgentId": "root",
+              "transcriptPath": "/t/x.jsonl"}
+        n = normalize(ev, "copilot")
+        self.assertEqual(n, {"session_id": "c2", "cwd": repo, "tool_name": "bash",
+                             "tool_input": {"command": "ls"}, "agent_id": "x1",
+                             "agent_type": "ulla", "parent_agent_id": "root",
+                             "transcript_path": "/t/x.jsonl"})
+        self.assertTrue(record({"sessionId": "c2", "timestamp": 1_800_000_000_000,
+                                "cwd": repo, "source": "startup"}, NOW, self.sdir,
+                               tool="copilot"))
+        self.assertTrue(record(ev, NOW + 1000, self.sdir, tool="copilot"))
+        s = self.session("c2")
+        self.assertEqual(s["tool"], "copilot")
+        self.assertEqual(s["main"]["status"], "waiting")
+        self.assertEqual(s["last_event"], NOW + 1000)
+        self.assertEqual(normalize({"sessionId": "c3", "hookEventName": "Stop"}, "copilot"),
+                         {"session_id": "c3", "hook_event_name": "Stop"})
+
+    def test_subagent_event_without_agent_id_does_not_set_main_type(self):
+        repo = self.repo()
+        self.replay_copilot(repo, COPILOT_RUN[:2])
+        ev = payload("04_subagent_start", repo, payloads=COPILOT_PAYLOADS)
+        del ev["agent_id"]
+        record(ev, NOW + 5000, self.sdir, tool="copilot")
+        self.assertIsNone(self.session("c1")["main_type"])
 
 
 if __name__ == "__main__":

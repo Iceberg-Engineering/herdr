@@ -4,7 +4,7 @@ import shutil
 import tempfile
 import unittest
 
-from teams.tokens import Cursor, count_tokens
+from teams.tokens import MAX_READ, Cursor, count_tokens
 from tests.helpers import FIXTURES
 
 
@@ -59,3 +59,60 @@ class TokenTests(unittest.TestCase):
     def test_missing_file(self):
         cur = Cursor(5, "x")
         self.assertEqual(count_tokens(self.path, cur), (0, cur))
+
+    def test_token_read_window(self):
+        self.assertEqual(MAX_READ, 4 * 1024 * 1024)
+        pad = json.dumps({"type": "user", "message": {"content": "x" * 1000}})
+        n_lines = 0
+        with open(self.path, "w") as f:
+            i = 0
+            while f.tell() < 9 * 1024 * 1024:
+                f.write(pad + "\n")
+                if i % 100 == 0:
+                    f.write(line("m%d" % i, 1, 0, 1) + "\n")
+                    n_lines += 1
+                i += 1
+        size = os.path.getsize(self.path)
+        cur, total, calls = Cursor(), 0, 0
+        while cur.offset < size:
+            before = cur.offset
+            n, cur = count_tokens(self.path, cur)
+            self.assertLessEqual(cur.offset - before, MAX_READ)
+            self.assertGreater(cur.offset, before)
+            total += n
+            calls += 1
+        self.assertEqual(calls, 3)
+        self.assertEqual(total, 2 * n_lines)
+
+    def test_window_reads_at_most_max(self):
+        import builtins
+        from unittest import mock
+        with open(self.path, "w") as f:
+            f.write((line("m", 1, 0, 1) + "\n") * 100_000)
+        sizes = []
+        real_open = builtins.open
+
+        def spy_open(*a, **k):
+            fh = real_open(*a, **k)
+            orig = fh.read
+
+            def read(n=-1):
+                data = orig(n)
+                sizes.append(len(data))
+                return data
+            fh.read = read
+            return fh
+        with mock.patch("builtins.open", spy_open):
+            count_tokens(self.path, Cursor())
+        self.assertTrue(sizes)
+        self.assertLessEqual(max(sizes), MAX_READ)
+
+    def test_oversized_line_skipped(self):
+        with open(self.path, "w") as f:
+            f.write("x" * (MAX_READ + 10) + "\n" + line("m1", 1, 2, 3) + "\n")
+        cur, total = Cursor(), 0
+        for _ in range(3):
+            n, cur = count_tokens(self.path, cur)
+            total += n
+        self.assertEqual(total, 6)
+        self.assertEqual(cur.offset, os.path.getsize(self.path))

@@ -43,11 +43,34 @@ class SnapshotTests(StateBase):
         self.assertEqual(borje["name"], "Börje")
         self.assertEqual(borje["tokens"], 150)
         self.assertEqual(set(t), {
-            "session_id", "project", "repo", "kind", "started_by", "started", "last_event",
+            "tool", "session_id", "project", "repo", "kind", "started_by", "started", "last_event",
             "ended", "branch", "feature", "phase", "plan", "parts", "checks", "needs_you",
             "finish", "tokens", "members"})
         self.assertEqual(set(borje), {"id", "name", "role", "model", "status", "task", "step",
-                                      "started", "ended", "tokens", "transcript"})
+                                      "started", "ended", "tokens", "transcript", "runner"})
+
+    def test_runner_in_snapshot(self):
+        repo = self.repo()
+        self.replay(repo, FULL_RUN[:2])
+        record(payload("04_subagent_start", repo, agent_id="x1", agent_type="Explore"),
+               NOW + 3000, self.sdir)
+        t = build_snapshot(self.sdir, NOW + 5000)["teams"][0]
+        self.assertEqual(t["tool"], "claude")
+        self.assertEqual(self.member(t, "borje")["runner"], "host")
+        self.assertEqual(self.member(t, "ulla")["runner"], "host")
+        self.assertEqual(self.member(t, "Explore")["runner"], "host")
+        kim = self.member(t, "kim")
+        self.assertEqual(kim["runner"], "codex")
+        self.assertIsNone(kim["tokens"])
+        self.assertEqual(self.member(t, "ulla")["tokens"], 0)
+
+    def test_external_runner_as_sub_agent_has_tokens(self):
+        repo = self.repo()
+        self.replay(repo, FULL_RUN[:2])
+        record(payload("04_subagent_start", repo, agent_id="k1", agent_type="kim"),
+               NOW + 3000, self.sdir)
+        t = build_snapshot(self.sdir, NOW + 5000)["teams"][0]
+        self.assertEqual(self.member(t, "kim")["tokens"], 0)
 
     def test_session_end(self):
         repo = self.repo()
