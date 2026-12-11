@@ -38,16 +38,15 @@ class DriftTests(unittest.TestCase):
 
     def test_github_agent_file(self):
         a, b = self.pair()
-        os.makedirs(os.path.join(b, ".github", "agents"))
         with open(os.path.join(b, ".github", "agents", "ulla.agent.md"), "w", encoding="utf-8") as f:
             f.write("x")
         self.assertEqual(drift(a, b), [".github/agents/ulla.agent.md"])
 
     def test_extra_member_file(self):
         a, b = self.pair()
-        with open(os.path.join(b, ".claude", "agents", "kim.md"), "w", encoding="utf-8") as f:
+        with open(os.path.join(b, ".claude", "agents", "zed.md"), "w", encoding="utf-8") as f:
             f.write("x")
-        self.assertIn(".claude/agents/kim.md", drift(a, b))
+        self.assertEqual(drift(a, b), [".claude/agents/zed.md"])
 
     def test_settings_other_keys_ignored(self):
         a, b = self.pair()

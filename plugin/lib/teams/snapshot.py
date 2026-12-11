@@ -7,7 +7,7 @@ import os
 
 from .planstatus import active_plan
 from .state import locked, read_json, session_tokens, write_json
-from .teamfile import load_team
+from .teamfile import TIER_MODEL, load_team
 
 VERSION = 1
 STALE_MS = 12 * 3_600_000
@@ -35,9 +35,6 @@ def branch(repo: str) -> str | None:
     head = _read_head(os.path.join(git, "HEAD")) or ""
     prefix = "ref: refs/heads/"
     return head[len(prefix):] if head.startswith(prefix) else None
-
-
-TIER_MODEL = {"strong": "opus", "balanced": "sonnet", "fast": "haiku"}
 
 
 def _member(mid, name, role, model, run) -> dict:

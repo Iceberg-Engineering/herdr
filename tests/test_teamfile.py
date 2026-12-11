@@ -53,10 +53,23 @@ class TeamFileTests(unittest.TestCase):
         problems = check_team(repo)
         self.assertTrue(any("team/members/ulla.md" in p and "base above" in p for p in problems), problems)
 
-    def test_agent_files_not_required(self):
+    def test_missing_agent_file_reported_stale(self):
         repo = self.repo("repo_ok")
         os.remove(os.path.join(repo, ".claude", "agents", "ulla.md"))
-        self.assertEqual(check_team(repo), [])
+        self.assertIn(".claude/agents/ulla.md: out of date, run team.py generate", check_team(repo))
+
+    def test_path_traversal_member_id_not_opened(self):
+        repo = self.repo("repo_ok")
+        p = os.path.join(repo, "team", "team.toml")
+        with open(p, encoding="utf-8") as f:
+            text = f.read()
+        with open(p, "w", encoding="utf-8") as f:
+            f.write(text.replace('id = "kim"', 'id = "../x"'))
+        with open(os.path.join(repo, "team", "x.md"), "w") as f:
+            f.write("no marker\n")
+        problems = check_team(repo)
+        self.assertTrue(any("'../x'" in p and "must match" in p for p in problems), problems)
+        self.assertFalse(any("x.md" in p for p in problems), problems)
 
     def test_no_team_returns_none(self):
         with tempfile.TemporaryDirectory() as d:
