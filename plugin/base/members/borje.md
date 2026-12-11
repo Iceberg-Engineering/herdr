@@ -48,7 +48,9 @@ A part that needs another part to finish first waits for it. Give each member th
 
 Each member has a `runner` in the team file. With `host`, start the member as a sub-agent of the tool you run in. With `codex`, `claude` or `copilot`, run the member from the shell as below. Builders get a worktree. Checkers read the branch or worktree path you give them and change nothing.
 
-Write a brief file first. It starts with the member's file `team/members/<id>.md`, then the task: the part, the files it may touch and the branch or worktree path.
+Only `codex` reads a brief file, because it has no agent file. For `codex`, the brief file is the member's file `team/members/<id>.md` followed by the task: the part, the files it may touch, the branch or worktree path and what to report. For `claude` and `copilot`, `--agent <id>` loads the generated agent file (`.claude/agents/<id>.md` or `.github/agents/<id>.agent.md`) with the member's instructions, so `"<brief>"` carries only the task: the part, the files it may touch, the path and what to report.
+
+A checker reads a worktree of the change. If the change is not already in a worktree, create one with `git worktree add <path> <branch>`, then run the checker from there. For `codex`, `<dir>` is that worktree. For `claude`, start with `cd <worktree> &&`. For `copilot`, add `-C <worktree>`.
 
 `codex`, checker (read-only):
 
@@ -66,7 +68,7 @@ codex exec --sandbox workspace-write -C <worktree> -o <report-file> - < <brief-f
 `claude`, checker:
 
 ```
-claude -p --agent <id> "<brief>" --allowedTools Read,Grep,Glob
+cd <worktree> && claude -p --agent <id> "<brief>" --allowedTools Read,Grep,Glob
 ```
 
 `claude`, builder (own worktree):
@@ -79,7 +81,7 @@ cd <worktree> && claude -p --agent <id> "<brief>"
 `copilot`, checker:
 
 ```
-copilot --agent=<id> -p "<brief>" -s --no-ask-user --available-tools=view,glob,grep
+copilot --agent=<id> -p "<brief>" -s --no-ask-user -C <worktree> --available-tools=view,glob,grep
 ```
 
 `copilot`, builder (own worktree):
@@ -89,7 +91,7 @@ git worktree add <path> -b <branch>
 copilot --agent=<id> -p "<brief>" -s --no-ask-user -C <worktree> --allow-all-tools
 ```
 
-The final report comes back the same way: from `codex` in the report file, from `claude` and `copilot` on standard output. Read it as you would a sub-agent's report. Tokens used by non-host members are not tracked.
+The final report comes back the same way: from `codex` in the report file, from `claude` and `copilot` on standard output. Read it as you would a sub-agent's report. If a builder could not commit (for example, the `codex` workspace-write sandbox cannot write a linked worktree's git directory), commit its work yourself after you have checked it. Tokens used by non-host members may not be tracked.
 
 ## Check
 
