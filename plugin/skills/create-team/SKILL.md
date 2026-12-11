@@ -15,7 +15,7 @@ This file is `<plugin>/skills/create-team/SKILL.md`, so the plugin root is two l
 find ~/.claude/plugins ~/.copilot -path '*/bin/team.py' -path '*teams*' 2>/dev/null
 ```
 
-If there are several matches, use the newest (`ls -t <matches>`). The plugin root is the directory above `bin/`. Below, `<plugin>` means that root:
+If there are several matches, run `python3 -I <match> base-version` for each and use the one with the highest version. The plugin root is the directory above `bin/`. Below, `<plugin>` means that root:
 
 - `<plugin>/base/members/<archetype>.md`: member texts (`borje`, `developer`, `reviewer`, `tester`, `hardware`, `firmware`, `designer`, `integration`, `docs`).
 - `<plugin>/base/team.example.toml`: the team file format.
@@ -36,6 +36,7 @@ Propose, in one message:
   - kind: `builder` for developer, hardware, firmware, docs; `checker` for reviewer, tester, designer, integration.
   - tier: `strong` for Börje and checkers, `balanced` for builders. `fast` only if the user asks.
   - runner: `host` for everyone by default (the member runs inside the tool Börje runs in). Run `command -v codex`; only if `codex` is on PATH, offer a second reviewer with `runner = "codex"` for a different perspective, and add it only if the user wants it. Never pick `claude` or `copilot` runners unless the user asks.
+  - base: the base member file the member comes from (`reviewer`, `developer`, ...; `borje` for Börje).
   - id: lowercase ASCII form of the name (`Åsa` becomes `asa`), matching `^[a-z0-9][a-z0-9-]*$`.
 - **Checks.** The project's verification commands (tests, lint, ERC/DRC), each with a unique name.
 - **Finish mode.** `pr` if anyone else commits to the repo (look at `git log` authors), else `merge`.
@@ -56,10 +57,8 @@ Ask the user to adjust. Go on to step 4 when they approve.
 
 Write only the neutral files by hand. Never write `.claude/agents/` or `.github/agents/` files yourself.
 
-1. **`team/team.toml`**, in the format of `<plugin>/base/team.example.toml`. Set `base_version` to the output of `python3 -I <plugin>/bin/team.py base-version`. Set `project`, `finish`, `share_status`, `repos` (`["."]`, or every repo of a multi-repo team), `plans_dir`, one `[[member]]` per member (`id`, `name`, `role`, `kind`, `tier`, `runner`), the `[[check]]` entries and the `[[routine]]` entries (`agent = "general-purpose"`). Leave out the example's comments that do not apply.
-2. **`team/members/<id>.md`** for every member, Börje included. Copy `<plugin>/base/members/<archetype>.md` and fill the placeholders: `{{name}}`, `{{role}}`, `{{project}}`, `{{plans_dir}}`. Change nothing else in the base text.
-   - Börje (`borje.md`): keep everything above `<!-- base above, project below -->` exactly as the base has it, placeholders filled. Below the marker, fill `## This project` with what Börje needs to know about this project: what it is, its main parts, where things live, the checks and anything the user told you.
-   - Other members: the archetype files have no marker. After the copied text add an empty line, the line `<!-- base above, project below -->`, an empty line and a `## This project` section with what that member needs to know here (files, tools, conventions).
+1. **`team/team.toml`**, in the format of `<plugin>/base/team.example.toml`. Set `base_version` to the output of `python3 -I <plugin>/bin/team.py base-version`. Set `project`, `finish`, `share_status`, `repos`, `plans_dir`, one `[[member]]` per member (`id`, `name`, `role`, `kind`, `tier`, `runner`, and `base = "<file stem>"` naming its base file, for example `base = "reviewer"`, and `base = "borje"` for Börje), the `[[check]]` entries and the `[[routine]]` entries (`agent = "general-purpose"`). Leave out the example's comments that do not apply. For a single repo, `repos = ["."]`. For a multi-repo team, `repos` lists every repo as a sibling path relative to the repo root, the current repo included, for example `["../disc_golf", "../disc_golf_sw"]`. Never use `"."` there: `team/team.toml` is the same file in every repo, so each path must point to the same repo from wherever it is read.
+2. **`team/members/<id>.md`** for every member, Börje included. Copy `<plugin>/base/members/<base>.md` and fill the placeholders: `{{name}}`, `{{role}}`, `{{project}}`, `{{plans_dir}}`. Every base file has the line `<!-- base above, project below -->`. Keep everything above it exactly as the base has it, placeholders filled. Below it, replace the `## This project` stub with what this member needs to know here: for Börje what the project is, its main parts, where things live, the checks and anything the user told you; for other members their files, tools and conventions.
 3. **`.claude/settings.json`**: set `"agent": "borje"`. Keep every other key as it is; create the file if it does not exist. This makes plain `claude` start as Börje. Copilot has no repo default agent; the `AGENTS.md` section tells people to start with `copilot --agent borje`.
 4. **`AGENTS.md`**: add the `## Team` section from `<plugin>/base/agents-md-section.md` with `{{plans_dir}}` filled, or replace an existing `## Team` section with it. Create `AGENTS.md` if it does not exist.
 5. **Old references.** Replace every reference to an earlier team in `AGENTS.md`, `CLAUDE.md`, READMEs and docs: `claude --agent leader`, old role names and old member names in their old roles.
@@ -89,13 +88,13 @@ python3 -I <plugin>/bin/team.py check .
 
 Fix every problem it prints and run it again until it prints `ok`. If a generated file is reported out of date, run `team.py generate` again; never edit generated files by hand.
 
-For a multi-repo team (more than one entry in `repos`), write the same `team/` files, `.claude/settings.json` agent and `AGENTS.md` section to every repo in `repos`, run `team.py generate` and `team.py check` in each, then compare them:
+For a multi-repo team (more than one entry in `repos`, each a sibling path relative to the repo root), write the same `team/` files, `.claude/settings.json` agent and `AGENTS.md` section to every repo in `repos`, run `team.py generate` and `team.py check` in each, then compare the current repo with every entry in `repos` that is not the current repo:
 
 ```
-python3 -I <plugin>/bin/team.py drift . <other-repo>
+python3 -I <plugin>/bin/team.py drift . <entry>
 ```
 
-It must print `same` for every other repo.
+It must print `same` for each of them.
 
 ## 8. Commit or open a PR
 

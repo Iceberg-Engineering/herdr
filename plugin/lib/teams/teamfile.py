@@ -25,6 +25,7 @@ class Member:
     kind: str
     tier: str
     runner: str = "host"
+    base: str = ""
 
 
 @dataclass
@@ -105,7 +106,7 @@ def load_team(repo: str) -> Team | None:
     for m in _tables(data, "member", team.errors):
         team.members.append(Member(_str(m.get("id")), _str(m.get("name")),
                                    _str(m.get("role")), _str(m.get("kind")), _str(m.get("tier")),
-                                   _str(m.get("runner")) or "host"))
+                                   _str(m.get("runner")) or "host", _str(m.get("base"))))
     for c in _tables(data, "check", team.errors):
         team.checks.append(Check(_str(c.get("name")), _str(c.get("run"))))
     for r in _tables(data, "routine", team.errors):
@@ -130,7 +131,9 @@ def parse_front_matter(text: str) -> dict[str, str]:
     return out
 
 
-def check_team(repo: str) -> list[str]:
+def check_team(repo: str, base_members: str | None = None) -> list[str]:
+    """Problems with the team in repo. base_members: the plugin's base/members dir,
+    used to check each member's `base` names an existing base file."""
     team = load_team(repo)
     old = os.path.exists(os.path.join(repo, ".claude", "team.toml"))
     moved = [".claude/team.toml: team definition moved to team/team.toml"] if old else []
@@ -174,6 +177,11 @@ def check_team(repo: str) -> list[str]:
             problems.append(f"team.toml: member {label} tier must be one of {', '.join(TIERS)}, got {m.tier!r}")
         if m.runner not in RUNNERS:
             problems.append(f"team.toml: member {label} runner must be one of {', '.join(RUNNERS)}, got {m.runner!r}")
+        if m.base:
+            if not ID_RE.match(m.base):
+                problems.append(f"team.toml: member {label} base {m.base!r} must match ^[a-z0-9][a-z0-9-]*$")
+            elif base_members and not os.path.isfile(os.path.join(base_members, f"{m.base}.md")):
+                problems.append(f"team.toml: member {label} base {m.base!r} is not a base member file")
         rel = f"team/members/{m.id}.md"
         try:
             with open(member_file(repo, m.id), encoding="utf-8") as f:

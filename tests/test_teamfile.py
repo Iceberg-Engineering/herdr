@@ -46,6 +46,32 @@ class TeamFileTests(unittest.TestCase):
             f.write(text.replace('runner = "codex"', 'runner = "gpt"'))
         self.assertTrue(any("runner" in p and "gpt" in p for p in check_team(repo)))
 
+    def _set_base(self, repo, value):
+        path = os.path.join(repo, "team", "team.toml")
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text.replace('runner = "codex"', f'runner = "codex"\nbase = "{value}"', 1))
+
+    def test_member_base_loaded_and_accepted(self):
+        repo = self.repo("repo_ok")
+        self._set_base(repo, "reviewer")
+        self.assertIn("reviewer", [m.base for m in load_team(repo).members])
+        base = os.path.join(ROOT, "plugin", "base", "members")
+        self.assertEqual(check_team(repo, base), [])
+
+    def test_member_base_must_exist(self):
+        repo = self.repo("repo_ok")
+        self._set_base(repo, "juggler")
+        base = os.path.join(ROOT, "plugin", "base", "members")
+        self.assertTrue(any("juggler" in p and "base" in p for p in check_team(repo, base)))
+        self.assertEqual(check_team(repo), [])
+
+    def test_member_base_no_path(self):
+        repo = self.repo("repo_ok")
+        self._set_base(repo, "../x")
+        self.assertTrue(any("base" in p for p in check_team(repo)))
+
     def test_member_file_marker_required(self):
         repo = self.repo("repo_ok")
         with open(os.path.join(repo, "team", "members", "ulla.md"), "w") as f:

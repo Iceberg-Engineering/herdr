@@ -15,13 +15,13 @@ This file is `<plugin>/skills/update-team/SKILL.md`, so the plugin root is two l
 find ~/.claude/plugins ~/.copilot -path '*/bin/team.py' -path '*teams*' 2>/dev/null
 ```
 
-If there are several matches, use the newest (`ls -t <matches>`). The plugin root is the directory above `bin/`. Below, `<plugin>` means that root. Always run `python3 -I <plugin>/bin/team.py ...`.
+If there are several matches, run `python3 -I <match> base-version` for each and use the one with the highest version. The plugin root is the directory above `bin/`. Below, `<plugin>` means that root. Always run `python3 -I <plugin>/bin/team.py ...`.
 
 ## 1. Compare versions
 
 1. Read `base_version` from `team/team.toml`. If there is no `team/team.toml`, stop and suggest the create-team skill instead.
 2. Get the current base version: `python3 -I <plugin>/bin/team.py base-version`.
-3. If they are equal, tell the user the team is on the current base, run `team.py check` (step 6) and stop.
+3. If they are equal, tell the user the team is on the current base, run `team.py check` and, for a multi-repo team, `team.py drift` (both as in step 6), report the result and stop.
 
 ## 2. Read what changed
 
@@ -33,12 +33,12 @@ Check that the working tree is clean (`git status`); if not, ask the user what t
 
 ## 4. Propose the changes
 
-Every `team/members/<id>.md` has a base part above the line `<!-- base above, project below -->` and a project part below it.
+Every `team/members/<id>.md` and every base file in `<plugin>/base/members/` has the line `<!-- base above, project below -->`. The base part is everything above the marker; the project part is everything below it.
 
 For each member:
 
-1. Find its base file: `<plugin>/base/members/borje.md` for Börje; for others the archetype that matches its role (`developer`, `reviewer`, `tester`, `hardware`, `firmware`, `designer`, `integration`, `docs`). If no archetype matches, ask the user which one it came from, or whether to leave it alone.
-2. Fill the base file's placeholders from `team/team.toml`: `{{name}}`, `{{role}}`, `{{project}}`, `{{plans_dir}}`. For `borje.md` the new base part is everything above its marker; for an archetype file it is the whole file.
+1. Find its base file from the member's `base` key in `team/team.toml`: `<plugin>/base/members/<base>.md`. Only when `base` is missing, use the base file whose name equals the member's role exactly (for example role `reviewer` gives `reviewer.md`), and add `base = "<file stem>"` to the member. If neither works, ask the user which base file it came from, or whether to leave it alone.
+2. Fill the base file's placeholders from `team/team.toml`: `{{name}}`, `{{role}}`, `{{project}}`, `{{plans_dir}}`. The new base part is everything above the marker in the filled base file.
 3. Compare the new base part with the member's current base part (for example with `diff` on temporary copies). Show the user each difference.
 4. On approval, replace the member's base part with the new one. Keep the marker line and everything below it exactly as it is.
 
@@ -68,13 +68,13 @@ python3 -I <plugin>/bin/team.py check .
 
 Fix every problem it prints and run it again until it prints `ok`.
 
-For a multi-repo team (more than one entry in `repos`), make the same changes in every repo in `repos`, run `team.py generate` and `team.py check` in each, then compare:
+For a multi-repo team (more than one entry in `repos`, each a sibling path relative to the repo root, for example `["../disc_golf", "../disc_golf_sw"]`), make the same changes in every repo in `repos`, run `team.py generate` and `team.py check` in each, then compare the current repo with every entry in `repos` that is not the current repo:
 
 ```
-python3 -I <plugin>/bin/team.py drift . <other-repo>
+python3 -I <plugin>/bin/team.py drift . <entry>
 ```
 
-It must print `same` for every other repo. If it reports differences that were there before this update, show them to the user and ask which copy is right.
+It must print `same` for each of them. If `repos` contains `"."` next to other entries, propose changing it to sibling paths: `"."` points to a different repo depending on where the file is read. If it reports differences that were there before this update, show them to the user and ask which copy is right.
 
 ## 7. Commit or open a PR
 
