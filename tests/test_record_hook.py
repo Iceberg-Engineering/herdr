@@ -1,9 +1,11 @@
+import fcntl
 import json
 import os
 import shutil
 import stat
 import subprocess
 import tempfile
+import time
 import unittest
 
 from tests.helpers import make_repo, payload
@@ -11,7 +13,9 @@ from tests.helpers import make_repo, payload
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RECORD = os.path.join(ROOT, "plugin", "bin", "record.py")
 HOOKS = os.path.join(ROOT, "plugin", "hooks", "hooks.json")
-COMMAND = 'python3 -I "${CLAUDE_PLUGIN_ROOT}/bin/record.py"'
+COPILOT_HOOKS = os.path.join(ROOT, "plugin", "copilot-hooks.json")
+COMMAND = 'python3 -I "${CLAUDE_PLUGIN_ROOT}/bin/record.py" --tool claude'
+COPILOT_COMMAND = 'python3 -I "${PLUGIN_ROOT}/bin/record.py" --tool copilot'
 EVENTS = ["SessionStart", "UserPromptSubmit", "PreToolUse", "SubagentStart",
           "SubagentStop", "Stop", "Notification", "SessionEnd"]
 
@@ -22,9 +26,9 @@ class RecordHookTests(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.xdg, True)
         self.sdir = os.path.join(self.xdg, "herdr-teams")
 
-    def run_record(self, stdin, xdg=None):
+    def run_record(self, stdin, xdg=None, args=()):
         env = dict(os.environ, XDG_STATE_HOME=xdg or self.xdg)
-        return subprocess.run(["python3", "-I", RECORD], input=stdin.encode(),
+        return subprocess.run(["python3", "-I", RECORD, *args], input=stdin.encode(),
                               capture_output=True, env=env, timeout=30)
 
     def repo(self):
@@ -97,6 +101,37 @@ class RecordHookTests(unittest.TestCase):
             self.assertNotIn("matcher", groups[0], event)
             self.assertEqual(groups[0]["hooks"], [{"type": "command", "command": COMMAND,
                                                     "async": True, "timeout": 10}], event)
+
+    def test_lock_timeout_gives_up(self):
+        os.makedirs(self.sdir)
+        with open(os.path.join(self.sdir, "lock"), "a") as f:
+            fcntl.flock(f, fcntl.LOCK_EX)
+            t0 = time.monotonic()
+            r = self.run_record(json.dumps(payload("01_session_start", self.repo())))
+            elapsed = time.monotonic() - t0
+            fcntl.flock(f, fcntl.LOCK_UN)
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (0, b"", b""))
+        self.assertLess(elapsed, 3.0)
+        self.assertGreaterEqual(elapsed, 1.9)
+        self.assertEqual(sorted(os.listdir(self.sdir)), ["lock"])
+
+    def test_tool_copilot_flag(self):
+        repo = self.repo()
+        ev = payload("01_session_start", repo)
+        r = self.run_record(json.dumps(ev), args=("--tool", "copilot"))
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (0, b"", b""))
+        with open(os.path.join(self.sdir, "status.json"), encoding="utf-8") as f:
+            self.assertEqual(json.load(f)["teams"][0]["tool"], "copilot")
+
+    def test_copilot_hooks_json(self):
+        with open(COPILOT_HOOKS, encoding="utf-8") as f:
+            data = json.load(f)
+        self.assertEqual(data["version"], 1)
+        self.assertEqual(sorted(data["hooks"]), sorted(EVENTS))
+        for event, entries in data["hooks"].items():
+            self.assertEqual(entries, [{"type": "command", "bash": COPILOT_COMMAND,
+                                        "timeoutSec": 5}], event)
+            self.assertNotIn("async", entries[0], event)
 
 
 if __name__ == "__main__":

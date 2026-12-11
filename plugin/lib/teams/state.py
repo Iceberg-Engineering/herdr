@@ -1,4 +1,4 @@
-"""Local team activity state, one JSON file per Claude Code session.
+"""Local team activity state, one JSON file per Claude Code or Copilot CLI session.
 
 Layout under state_dir():
   lock                     fcntl lock taken for every read-modify-write
@@ -15,6 +15,7 @@ import json
 import os
 import re
 import tempfile
+import time
 
 from .planstatus import active_plan, parse_plan_status
 from .steps import describe_step
@@ -26,6 +27,18 @@ RECOUNT_MS = 15_000
 SID_RE = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 AGENT_TOOLS = ("Agent", "Task")
 DEFAULT_SUBAGENT = "general-purpose"
+TOOLS = ("claude", "copilot")
+LOCK_WAIT_S = 2.0
+LOCK_POLL_S = 0.05
+CAMEL_KEYS = {"sessionId": "session_id", "hookEventName": "hook_event_name",
+              "toolName": "tool_name", "toolArgs": "tool_input",
+              "agentId": "agent_id", "agentType": "agent_type",
+              "agentName": "agent_name", "parentAgentId": "parent_agent_id",
+              "transcriptPath": "transcript_path"}
+
+
+class LockTimeout(Exception):
+    """The state lock stayed taken for LOCK_WAIT_S."""
 
 
 def state_dir() -> str:
@@ -37,7 +50,15 @@ def state_dir() -> str:
 def locked(sdir: str):
     os.makedirs(sdir, exist_ok=True)
     with open(os.path.join(sdir, "lock"), "a") as f:
-        fcntl.flock(f, fcntl.LOCK_EX)
+        deadline = time.monotonic() + LOCK_WAIT_S
+        while True:
+            try:
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() >= deadline:
+                    raise LockTimeout(sdir) from None
+                time.sleep(LOCK_POLL_S)
         try:
             yield
         finally:
@@ -91,16 +112,53 @@ def _set_status(run: dict, status: str, now_ms: int) -> None:
     run["status_at"] = now_ms
 
 
-def _new_session(sid: str, repo: str, now_ms: int) -> dict:
+def normalize(event: dict, tool: str) -> dict:
+    """Bring a hook payload to the snake_case names the recorder uses.
+
+    Claude Code payloads pass through unchanged. Copilot CLI payloads lose their
+    `timestamp` (the recorder keeps its own clock), get camelCase keys renamed
+    (only where the snake_case key is absent), `agent_name` as `agent_type`
+    when that is missing, and a JSON-string `tool_input` parsed. Nothing is
+    invented: no transcript path is added, and a camelCase payload without
+    `hookEventName` keeps no event name."""
+    if tool != "copilot" or not isinstance(event, dict):
+        return event
+    ev = {}
+    for k, v in event.items():
+        if k == "timestamp":
+            continue
+        key = CAMEL_KEYS.get(k, k)
+        if key != k and key in event:
+            continue
+        ev[key] = v
+    if not ev.get("agent_type") and isinstance(ev.get("agent_name"), str) and ev["agent_name"]:
+        ev["agent_type"] = ev["agent_name"]
+    inp = ev.get("tool_input")
+    if isinstance(inp, str):
+        try:
+            ev["tool_input"] = json.loads(inp)
+        except ValueError:
+            pass
+    return ev
+
+
+def counts_tokens(s: dict) -> bool:
+    """Token usage is read from Claude Code transcripts only."""
+    return s.get("tool", "claude") == "claude"
+
+
+def _new_session(sid: str, repo: str, now_ms: int, tool: str = "claude") -> dict:
     team = load_team(repo)
     project = (team.project if team else "") or os.path.basename(repo)
-    return {"session_id": sid, "repo": repo, "project": project, "main_type": None,
+    return {"session_id": sid, "tool": tool, "repo": repo, "project": project, "main_type": None,
             "kind": "session", "started_by": getpass.getuser(), "started": now_ms,
             "last_event": now_ms, "ended": None, "plan": None,
             "main": _run(now_ms, "waiting"), "runs": {}, "pending": []}
 
 
-def _recount(run: dict, now_ms: int) -> None:
+def _recount(s: dict, run: dict, now_ms: int) -> None:
+    if not counts_tokens(s):
+        return
     path = run.get("transcript")
     if not isinstance(path, str) or not path:
         return
@@ -111,13 +169,17 @@ def _recount(run: dict, now_ms: int) -> None:
     run["counted_at"] = now_ms
 
 
-def session_tokens(s: dict) -> int:
+def session_tokens(s: dict) -> int | None:
+    if not counts_tokens(s):
+        return None
     return int(s["main"].get("tokens") or 0) + sum(
         int(r.get("tokens") or 0) for r in s["runs"].values())
 
 
 def _subagent_transcript(s: dict, ev: dict, aid: str) -> str | None:
-    """Where Claude Code writes a sub-agent's transcript while it runs."""
+    """Where Claude Code writes a sub-agent's transcript while it runs. Claude only."""
+    if not counts_tokens(s):
+        return None
     tp = ev.get("transcript_path")
     if not isinstance(tp, str) or not tp:
         tp = s["main"].get("transcript")
@@ -191,7 +253,7 @@ def _apply(sdir: str, s: dict, ev: dict, now_ms: int) -> None:
     s["last_event"] = now_ms
 
     if aid is None:
-        if isinstance(atype, str) and atype:
+        if isinstance(atype, str) and atype and name not in ("SubagentStart", "SubagentStop"):
             s["main_type"] = atype
             s["kind"] = "team" if atype == LEADER else "session"
         tp = ev.get("transcript_path")
@@ -231,7 +293,7 @@ def _apply(sdir: str, s: dict, ev: dict, now_ms: int) -> None:
                                      "description": inp.get("description")})
         counted = target.get("counted_at")
         if counted is None or now_ms - counted >= RECOUNT_MS:
-            _recount(target, now_ms)
+            _recount(s, target, now_ms)
     elif name == "SubagentStart" and aid:
         run = _sub_run(s, aid, atype, now_ms, ev)
         if run.get("task") is None:
@@ -248,19 +310,19 @@ def _apply(sdir: str, s: dict, ev: dict, now_ms: int) -> None:
                 run["cursor"] = {"offset": 0, "last_id": ""}
                 run["tokens"] = 0
             run["transcript"] = tp
-        _recount(run, now_ms)
+        _recount(s, run, now_ms)
     elif name == "Stop":
         if not _stale(main, now_ms):
             s["pending"] = []
         _set_status(main, "waiting", now_ms)
-        _recount(main, now_ms)
+        _recount(s, main, now_ms)
         _append_history(sdir, s, now_ms)
     elif name == "Notification":
         target = s["runs"].get(aid) if aid else None
         _set_status(target or main, "waiting", now_ms)
     elif name == "SessionEnd":
         s["ended"] = now_ms
-        _recount(main, now_ms)
+        _recount(s, main, now_ms)
         for run in [main, *s["runs"].values()]:
             if run.get("ended") is None:
                 run["status"] = "done"
@@ -268,10 +330,13 @@ def _apply(sdir: str, s: dict, ev: dict, now_ms: int) -> None:
                 run["ended"] = now_ms
 
 
-def record(event: dict, now_ms: int, sdir: str) -> bool:
-    """Apply one hook payload. False when nothing was written. May raise."""
+def record(event: dict, now_ms: int, sdir: str, tool: str = "claude") -> bool:
+    """Apply one hook payload from `tool` (claude or copilot). False when nothing
+    was written, also when the state lock stayed taken for LOCK_WAIT_S. May raise."""
     if not isinstance(event, dict):
         return False
+    tool = tool if tool in TOOLS else "claude"
+    event = normalize(event, tool)
     sid = event.get("session_id")
     cwd = event.get("cwd")
     if not isinstance(sid, str) or not SID_RE.match(sid) or sid in (".", ".."):
@@ -281,12 +346,15 @@ def record(event: dict, now_ms: int, sdir: str) -> bool:
     in_team = repo is not None and os.path.isfile(os.path.join(repo, "team", "team.toml"))
     if not in_team and not os.path.exists(path):
         return False
-    with locked(sdir):
-        s = read_json(path, None)
-        if not isinstance(s, dict) or "main" not in s:
-            if not in_team:
-                return False
-            s = _new_session(sid, repo, now_ms)
-        _apply(sdir, s, event, now_ms)
-        write_json(path, s)
+    try:
+        with locked(sdir):
+            s = read_json(path, None)
+            if not isinstance(s, dict) or "main" not in s:
+                if not in_team:
+                    return False
+                s = _new_session(sid, repo, now_ms, tool)
+            _apply(sdir, s, event, now_ms)
+            write_json(path, s)
+    except LockTimeout:
+        return False
     return True

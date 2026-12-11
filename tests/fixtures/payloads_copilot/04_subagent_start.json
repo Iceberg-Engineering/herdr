@@ -1,0 +1,1 @@
+{"hook_event_name": "SubagentStart", "session_id": "c1", "timestamp": "2026-12-11T10:00:03.000Z", "cwd": "{repo}", "transcript_path": "{fixtures}/transcripts/main.jsonl", "agent_id": "ca1", "agent_name": "ulla", "parent_agent_id": "root"}

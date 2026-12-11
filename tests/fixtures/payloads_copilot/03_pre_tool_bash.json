@@ -1,0 +1,1 @@
+{"hook_event_name": "PreToolUse", "session_id": "c1", "timestamp": "2026-12-11T10:00:02.000Z", "cwd": "{repo}", "tool_name": "Bash", "tool_input": "{\"command\": \"git status\"}"}

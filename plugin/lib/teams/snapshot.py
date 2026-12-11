@@ -6,7 +6,7 @@ import getpass
 import os
 
 from .planstatus import active_plan
-from .state import locked, read_json, session_tokens, write_json
+from .state import counts_tokens, locked, read_json, session_tokens, write_json
 from .teamfile import TIER_MODEL, load_team
 
 VERSION = 1
@@ -37,14 +37,16 @@ def branch(repo: str) -> str | None:
     return head[len(prefix):] if head.startswith(prefix) else None
 
 
-def _member(mid, name, role, model, run) -> dict:
-    out = {"id": mid, "name": name, "role": role, "model": model, "status": "idle",
-           "task": None, "step": None, "started": None, "ended": None, "tokens": 0,
-           "transcript": None}
+def _member(mid, name, role, model, run, runner: str, counted: bool) -> dict:
+    """tokens is null when the session's tool reports none (Copilot) or when the
+    member runs outside the host and never ran here as a sub-agent."""
+    out = {"id": mid, "name": name, "role": role, "model": model, "runner": runner,
+           "status": "idle", "task": None, "step": None, "started": None, "ended": None,
+           "tokens": 0 if counted and runner == "host" else None, "transcript": None}
     if run:
         for k in ("status", "task", "step", "started", "ended", "transcript"):
             out[k] = run.get(k)
-        out["tokens"] = int(run.get("tokens") or 0)
+        out["tokens"] = int(run.get("tokens") or 0) if counted else None
     return out
 
 
@@ -70,14 +72,16 @@ def _members(s: dict, team) -> list[dict]:
     if main_id not in known:
         order.remove(main_id)
         order.insert(0, main_id)
+    counted = counts_tokens(s)
     for mid in order:
         runs = by_type.get(mid)
         run = _merge_runs(runs) if runs else None
         m = known.get(mid)
         if m:
-            out.append(_member(mid, m.name, m.role, TIER_MODEL.get(m.tier), run))
+            out.append(_member(mid, m.name, m.role, TIER_MODEL.get(m.tier), run,
+                               m.runner or "host", counted))
         else:
-            out.append(_member(mid, mid, "helper", None, run))
+            out.append(_member(mid, mid, "helper", None, run, "host", counted))
     return out
 
 
@@ -87,6 +91,7 @@ def _team_entry(s: dict) -> dict:
     found = active_plan(repo, team.plans_dir) if team and team.plans_dir else None
     rel, st = found if found else (None, None)
     return {
+        "tool": s.get("tool") or "claude",
         "session_id": s["session_id"], "project": s["project"], "repo": repo,
         "kind": s["kind"], "started_by": s["started_by"], "started": s["started"],
         "last_event": s["last_event"], "ended": s["ended"], "branch": branch(repo),

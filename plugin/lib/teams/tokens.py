@@ -2,6 +2,8 @@
 import json
 from dataclasses import dataclass
 
+MAX_READ = 4 * 1024 * 1024  # bytes read per call; the next call continues
+
 
 @dataclass
 class Cursor:
@@ -13,10 +15,14 @@ def count_tokens(path: str, cursor: Cursor) -> tuple[int, Cursor]:
     try:
         with open(path, "rb") as f:
             f.seek(cursor.offset)
-            data = f.read()
+            data = f.read(MAX_READ)
     except OSError:
         return 0, cursor
     end = data.rfind(b"\n") + 1  # only complete lines
+    if end == 0 and len(data) == MAX_READ:
+        # One line longer than the window: step over it. The rest of that line
+        # is not valid JSON on the next call and is skipped there.
+        return 0, Cursor(cursor.offset + len(data), cursor.last_id)
     total = 0
     last_id = cursor.last_id
     for raw in data[:end].split(b"\n"):
