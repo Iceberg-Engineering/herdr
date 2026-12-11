@@ -1,6 +1,6 @@
 # Copilot CLI check for the `teams` plugin
 
-Run these steps on the machine with Copilot CLI and fill in each `Result:` line (ok / failed / what you saw). Do not paste repo content or secrets. Needs `python3` 3.11+.
+Run these steps on the machine with Copilot CLI and fill in each `Result:` line (ok / failed / what you saw). Do not paste repo content or secrets. Needs `python3` 3.11+ and `jq` (install: `sudo apt install jq`, `brew install jq`, or your package manager).
 
 State dir used below: `~/.local/state/herdr-teams` (or `$XDG_STATE_HOME/herdr-teams`).
 
@@ -29,14 +29,14 @@ Result (which form worked, any error text):
 copilot skill list
 ```
 
-Or start `copilot` and type `/skills`. You should see `create-team` and `update-team`.
+(`copilot skill list` is the documented form; the `/skills` slash command inside `copilot` is unconfirmed. Try whichever exists.) You should see `create-team` and `update-team`.
 
 Result:
 
 ## 3. Create a team in a scratch repo
 
 ```
-mkdir /tmp/scratch-team && cd /tmp/scratch-team && git init
+d=$(mktemp -d) && cd "$d" && git init && git commit --allow-empty -m init
 copilot
 ```
 
@@ -75,8 +75,30 @@ Result:
 
 If the file is missing:
 
-- Check whether `${PLUGIN_ROOT}` expanded. Safe debug: copy the plugin's `copilot-hooks.json` into the scratch repo as `.github/hooks/teams.json`, replace `${PLUGIN_ROOT}` with the absolute plugin path, restart `copilot --agent borje` (trust the folder if asked), send a prompt, and look at `status.json` again. If it works now, the plugin hook path or variable is the problem. Delete the copied file afterwards.
-- Check that PascalCase events fire at all: temporarily add `"bash": "date >> /tmp/hook-fired.txt"` to a `.github/hooks/` copy for `SessionStart` and `SubagentStart` and see which lines appear.
+- Sessions are only recorded in a repo that has `team/team.toml`. Make sure you are in the scratch repo from step 3 and that file exists.
+- Check whether `${PLUGIN_ROOT}` expanded. Safe debug: in the scratch repo, create a repo-level hooks file with an absolute path (set `P` to the plugin dir from step 3):
+
+  ```
+  P=/absolute/path/to/plugin; mkdir -p .github/hooks && cat > .github/hooks/teams-debug.json <<JSON
+  {"version": 1, "hooks": {"SessionStart": [{"type": "command", "bash": "python3 -I $P/bin/record.py --tool copilot", "timeoutSec": 5}], "UserPromptSubmit": [{"type": "command", "bash": "python3 -I $P/bin/record.py --tool copilot", "timeoutSec": 5}]}}
+  JSON
+  ```
+
+  Restart `copilot --agent borje` (trust the folder if asked), send a prompt, look at `status.json` again. If it works now, the plugin's `${PLUGIN_ROOT}` path or variable is the problem. Then delete it: `rm .github/hooks/teams-debug.json`
+- Check which events fire at all (PascalCase names, `SubagentStart` in particular):
+
+  ```
+  mkdir -p .github/hooks && cat > .github/hooks/teams-debug.json <<'JSON'
+  {"version": 1, "hooks": {
+    "SessionStart": [{"type": "command", "bash": "echo SessionStart >> /tmp/hook-fired.txt || true", "timeoutSec": 5}],
+    "PreToolUse": [{"type": "command", "bash": "echo PreToolUse >> /tmp/hook-fired.txt || true", "timeoutSec": 5}],
+    "SubagentStart": [{"type": "command", "bash": "echo SubagentStart >> /tmp/hook-fired.txt || true", "timeoutSec": 5}],
+    "Stop": [{"type": "command", "bash": "echo Stop >> /tmp/hook-fired.txt || true", "timeoutSec": 5}]
+  }}
+  JSON
+  ```
+
+  Run a prompt that uses a tool and a sub-agent, then `sort /tmp/hook-fired.txt | uniq -c`. Clean up: `rm .github/hooks/teams-debug.json /tmp/hook-fired.txt`
 - Run the recorder by hand: `echo '{}' | python3 -I <plugin>/bin/record.py --tool copilot; echo $?` (should exit 0 and never print errors).
 
 Debug result:
@@ -104,18 +126,24 @@ Result:
 Find the newest session and list field names only, not content:
 
 ```
-d=$(ls -dt ~/.copilot/session-state/*/ | head -1); echo "$d"
-jq -r 'paths | map(tostring) | join(".")' "$d/events.jsonl" | sed 's/\.[0-9]\+\(\.\|$\)/.N\1/g' | sort -u | head -200
+d=$(ls -dt ~/.copilot/session-state/*/ | head -1); basename "$d"
+jq -r 'paths | map(tostring) | join(".")' "$d/events.jsonl" | sed -E 's/\.[0-9]+(\.|$)/.N\1/g' | sort -u | head -200
 jq -r '.type // .event // empty' "$d/events.jsonl" | sort | uniq -c
 grep -o -i '"[a-z_]*token[a-z_]*"' "$d/events.jsonl" | sort | uniq -c
 ```
 
-Paste the output of these (field and event names only). Also note if `/usage` in the session shows token totals.
+Paste the output of these (field and event names only). Skim it before sending: if anything looks like content (a path, name or text rather than a field name), remove it. Also note if `/usage` in the session shows token totals.
 
 Result:
 
 ## 9. What to send back
 
 - Every `Result:` line above.
-- The field names from step 8.
-- No repo content, prompts, file paths beyond the ones named here, or secrets.
+- The field names from step 8 (skimmed).
+- From `status.json`, only this, never the raw file (it contains `user`, `repo`, `branch` and paths):
+
+  ```
+  jq '[.teams[] | {tool, members: [.members[] | {id, status, has_task: (.task != null)}]}]' ~/.local/state/herdr-teams/status.json
+  ```
+
+- No repo content, prompts, usernames, repo names, branches or paths, and no secrets.
