@@ -1,0 +1,1 @@
+{"session_id": "s1", "transcript_path": "{fixtures}/transcripts/main.jsonl", "cwd": "{repo}", "hook_event_name": "PreToolUse", "agent_id": "a1", "agent_type": "ulla", "tool_name": "Bash", "tool_use_id": "toolu_2", "tool_input": {"command": "pytest -q"}}

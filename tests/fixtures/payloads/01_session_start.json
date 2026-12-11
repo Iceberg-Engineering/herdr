@@ -1,0 +1,1 @@
+{"session_id": "s1", "transcript_path": "{fixtures}/transcripts/main.jsonl", "cwd": "{repo}", "hook_event_name": "SessionStart", "source": "startup", "model": "claude-opus-5-5", "agent_type": "borje"}
