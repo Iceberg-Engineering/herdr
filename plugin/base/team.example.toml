@@ -15,6 +15,15 @@ kind = "leader"               # leader | builder | checker
 tier = "strong"               # strong | balanced | fast
 runner = "host"               # host | claude | codex | copilot
 
+# Another member, run on another tool. Its text is team/members/ulla.md.
+[[member]]
+id = "ulla"
+name = "Ulla"
+role = "reviewer"
+kind = "checker"
+tier = "balanced"
+runner = "codex"
+
 # Verification commands (names unique).
 [[check]]
 name = "tests"
