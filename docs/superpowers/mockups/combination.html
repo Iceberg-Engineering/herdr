@@ -1,0 +1,85 @@
+<h2>Combining A and C horizontally</h2>
+<p class="subtitle">Two ways to merge them so every project gets C's phase bar and A's member rows in one strip. (The "C + A" on the previous screen was a third way: C on top, A only for the space you're in.) Click the one you like.</p>
+
+<style>
+  .hs { background:#16181d; color:#c9ccd3; font: 12px/1.4 ui-monospace, "JetBrains Mono", monospace; border-radius:6px; padding:8px 12px; }
+  .blue { color:#7aa2f7; } .amber { color:#e0af68; } .red { color:#f7768e; } .green { color:#9ece6a; }
+  .nm { color:#e6e8ec; } .dim { color:#5c616b; } .mut { color:#8a8f99; }
+  .dot { display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:5px; vertical-align:middle; }
+  .cols { display:flex; }
+  .col { flex:1; min-width:0; padding:0 12px; border-left:1px solid #23262d; }
+  .col:first-child { border-left:none; padding-left:0; }
+  .col.narrow { flex:0 0 190px; }
+  .ph { display:flex; align-items:center; gap:8px; white-space:nowrap; padding-top:3px; }
+  .ph b { color:#e6e8ec; font-weight:600; }
+  .ph .r { margin-left:auto; color:#5c616b; font-size:11px; }
+  .pipe { display:flex; width:92px; flex:none; }
+  .step { flex:1; height:3px; background:#262a31; margin:0 1px; border-radius:2px; }
+  .step.done { background:#7aa2f7; }
+  .step.now { background:linear-gradient(90deg,#7aa2f7 55%,#262a31 55%); }
+  .step.need { background:#e0af68; } .step.bad { background:#f7768e; }
+  .sub { font-size:11px; color:#8a8f99; margin:1px 0 4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .row { display:grid; grid-template-columns: 70px 1fr 36px 36px; gap:8px; align-items:center; padding:1px 0; }
+  .task { font-size:11px; color:#8a8f99; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .num { text-align:right; color:#8a8f99; font-size:11px; }
+  .opt-h { font: 600 13px system-ui, sans-serif; margin: 4px 0 6px; }
+  .opt-p { font: 12px system-ui, sans-serif; color: var(--text-secondary, #888); margin: 6px 0 0; }
+  .pick { border:2px solid transparent; border-radius:8px; padding:10px; margin-bottom:16px; cursor:pointer; }
+  .pick.selected { border-color: var(--accent, #7aa2f7); }
+</style>
+
+<div class="pick" data-choice="columns-with-phase" onclick="toggleSelect(this)">
+  <div class="opt-h">1 · Every project a column: C's line as the column header, A's rows below</div>
+  <div class="hs">
+    <div class="cols">
+      <div class="col">
+        <div class="ph"><b>moomin</b><div class="pipe"><div class="step done"></div><div class="step now"></div><div class="step"></div><div class="step"></div></div><span class="r">1h12 · 412k</span></div>
+        <div class="sub">daily-limit</div>
+        <div class="row"><span class="nm"><span class="dot" style="background:#7aa2f7"></span>Börje</span><div class="task">coordinating build</div><span class="num">1h12</span><span class="num">96k</span></div>
+        <div class="row"><span class="nm"><span class="dot" style="background:#7aa2f7"></span>backend</span><div class="task">limit counter in API</div><span class="num">24m</span><span class="num">140k</span></div>
+        <div class="row"><span class="nm amber"><span class="dot" style="background:#e0af68"></span>frontend</span><div class="task amber">needs you: banner copy?</div><span class="num">19m</span><span class="num">121k</span></div>
+      </div>
+      <div class="col">
+        <div class="ph"><b>disc golf</b><div class="pipe"><div class="step need"></div><div class="step"></div><div class="step"></div><div class="step"></div></div><span class="r">38m · 210k</span></div>
+        <div class="sub">USB log download</div>
+        <div class="row"><span class="nm amber"><span class="dot" style="background:#e0af68"></span>Börje</span><div class="task amber">plan ready — approve?</div><span class="num">38m</span><span class="num">150k</span></div>
+        <div class="row"><span class="dim"><span class="dot" style="background:#3a3f48"></span>hardware</span><div class="task dim">done: USB pin budget</div><span class="num dim">12m</span><span class="num dim">60k</span></div>
+      </div>
+      <div class="col">
+        <div class="ph"><b>Fitness_meals</b><div class="pipe"><div class="step done"></div><div class="step done"></div><div class="step bad"></div><div class="step"></div></div><span class="r">2h05 · 690k</span></div>
+        <div class="sub">meal swap · <span class="green">review ✓</span> <span class="red">tests ✗</span></div>
+        <div class="row"><span class="nm"><span class="dot" style="background:#7aa2f7"></span>developer</span><div class="task">fixing 2 failing tests</div><span class="num">7m</span><span class="num">38k</span></div>
+      </div>
+    </div>
+  </div>
+  <p class="opt-p">About 5 lines tall. Every project shows full detail all the time. Simple to read; the strip's height follows the busiest team, and many projects mean narrow columns.</p>
+</div>
+
+<div class="pick" data-choice="columns-auto-collapse" onclick="toggleSelect(this)">
+  <div class="opt-h">2 · Same, but quiet projects shrink to just the header line</div>
+  <div class="hs">
+    <div class="cols">
+      <div class="col">
+        <div class="ph"><b>moomin</b><div class="pipe"><div class="step done"></div><div class="step now"></div><div class="step"></div><div class="step"></div></div><span class="r">1h12 · 412k</span></div>
+        <div class="sub">daily-limit</div>
+        <div class="row"><span class="nm"><span class="dot" style="background:#7aa2f7"></span>Börje</span><div class="task">coordinating build</div><span class="num">1h12</span><span class="num">96k</span></div>
+        <div class="row"><span class="nm"><span class="dot" style="background:#7aa2f7"></span>backend</span><div class="task">limit counter in API</div><span class="num">24m</span><span class="num">140k</span></div>
+        <div class="row"><span class="nm amber"><span class="dot" style="background:#e0af68"></span>frontend</span><div class="task amber">needs you: banner copy?</div><span class="num">19m</span><span class="num">121k</span></div>
+      </div>
+      <div class="col">
+        <div class="ph"><b>disc golf</b><div class="pipe"><div class="step need"></div><div class="step"></div><div class="step"></div><div class="step"></div></div><span class="r">38m · 210k</span></div>
+        <div class="sub">USB log download</div>
+        <div class="row"><span class="nm amber"><span class="dot" style="background:#e0af68"></span>Börje</span><div class="task amber">plan ready — approve?</div><span class="num">38m</span><span class="num">150k</span></div>
+      </div>
+      <div class="col narrow">
+        <div class="ph"><b>Fitness_meals</b><div class="pipe" style="width:56px"><div class="step done"></div><div class="step done"></div><div class="step bad"></div><div class="step"></div></div></div>
+        <div class="sub"><span class="red">tests ✗</span> · 1 working · 690k</div>
+      </div>
+      <div class="col narrow">
+        <div class="ph"><b>wow_addons</b><div class="pipe" style="width:56px"><div class="step done"></div><div class="step done"></div><div class="step done"></div><div class="step done"></div></div></div>
+        <div class="sub green">done 14:02 · 180k</div>
+      </div>
+    </div>
+  </div>
+  <p class="opt-p">Projects that need you, or that you're working in, get full columns; the rest shrink to a narrow header (phase bar, status, tokens). Click a narrow one to open it. Fits more projects; the layout shifts as things change.</p>
+</div>

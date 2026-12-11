@@ -1,0 +1,67 @@
+<h2>Clicking a project: the detail panel</h2>
+<p class="subtitle">Clicking "moomin" in the strip opens this panel under it (Esc or click again to close). Everything here is a proposal — tell me what to drop and what's missing.</p>
+
+<style>
+  .hs { background:#16181d; color:#c9ccd3; font: 12px/1.45 ui-monospace, "JetBrains Mono", monospace; border-radius:6px; padding:12px 16px; }
+  .blue { color:#7aa2f7; } .amber { color:#e0af68; } .red { color:#f7768e; } .green { color:#9ece6a; }
+  .nm { color:#e6e8ec; } .dim { color:#5c616b; } .mut { color:#8a8f99; }
+  .dot { display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:6px; vertical-align:middle; }
+  .hd { display:flex; align-items:center; gap:14px; border-bottom:1px solid #23262d; padding-bottom:8px; margin-bottom:10px; }
+  .hd b { font-size:14px; color:#e6e8ec; }
+  .hd .r { margin-left:auto; color:#8a8f99; }
+  .pipe { display:flex; width:220px; }
+  .step { flex:1; text-align:center; font-size:10px; color:#5c616b; }
+  .step .ln { height:3px; background:#262a31; margin:3px 1px; border-radius:2px; }
+  .step.done .ln { background:#7aa2f7; } .step.done { color:#8a8f99; }
+  .step.now .ln { background:linear-gradient(90deg,#7aa2f7 55%,#262a31 55%); } .step.now { color:#e6e8ec; }
+  .grid { display:grid; grid-template-columns: 1.6fr 1fr; gap:22px; }
+  h4 { font: 600 10px system-ui, sans-serif; letter-spacing:.08em; text-transform:uppercase; color:#5c616b; margin:0 0 6px; }
+  table { width:100%; border-collapse:collapse; }
+  td { padding:3px 6px 3px 0; white-space:nowrap; vertical-align:top; }
+  td.t { white-space:normal; color:#8a8f99; }
+  td.n { text-align:right; color:#8a8f99; }
+  tr.idle td { color:#5c616b; }
+  .kv { display:grid; grid-template-columns: 78px 1fr; gap:2px 10px; margin-bottom:12px; }
+  .kv span:nth-child(odd) { color:#5c616b; }
+  .lnk { color:#7aa2f7; text-decoration:underline; text-decoration-color:#3a4a6b; }
+  .hist div { display:flex; justify-content:space-between; color:#8a8f99; padding:1px 0; }
+</style>
+
+<div class="hs">
+  <div class="hd">
+    <b>moomin</b><span class="mut">daily-limit</span>
+    <div class="pipe"><div class="step done"><div class="ln"></div>plan</div><div class="step now"><div class="ln"></div>build</div><div class="step"><div class="ln"></div>check</div><div class="step"><div class="ln"></div>done</div></div>
+    <span class="r">started 13:04 by linus · 1h 12m · 412k tok</span>
+  </div>
+
+  <div class="grid">
+    <div>
+      <h4>Team (all members)</h4>
+      <table>
+        <tr><td><span class="dot" style="background:#7aa2f7"></span><span class="nm">Börje</span></td><td class="mut">leader</td><td class="dim">opus</td><td class="t">coordinating build (2 of 3 parts started)</td><td class="n">1h12</td><td class="n">96k</td></tr>
+        <tr><td><span class="dot" style="background:#7aa2f7"></span><span class="nm">backend</span></td><td class="mut">developer</td><td class="dim">sonnet</td><td class="t">part 1: limit counter in API</td><td class="n">24m</td><td class="n">140k</td></tr>
+        <tr><td><span class="dot" style="background:#e0af68"></span><span class="amber">frontend</span></td><td class="mut">developer</td><td class="dim">sonnet</td><td class="t amber">needs you: "Which copy for the limit banner?"</td><td class="n">19m</td><td class="n">121k</td></tr>
+        <tr class="idle"><td><span class="dot" style="background:#3a3f48"></span>tester</td><td>tester</td><td>sonnet</td><td class="t">waits for part 1+2</td><td class="n">—</td><td class="n">—</td></tr>
+        <tr class="idle"><td><span class="dot" style="background:#3a3f48"></span>reviewer</td><td>review</td><td>opus</td><td class="t">waits for build</td><td class="n">—</td><td class="n">—</td></tr>
+        <tr class="idle"><td><span class="dot" style="background:#3a3f48"></span>designer</td><td>design</td><td>opus</td><td class="t">done in planning · 18m · 55k</td><td class="n">—</td><td class="n">—</td></tr>
+      </table>
+    </div>
+
+    <div>
+      <h4>This feature</h4>
+      <div class="kv">
+        <span>plan</span><span class="lnk">docs/plans/2026-12-11-daily-limit.md</span>
+        <span>parts</span><span>3 · <span class="green">0 done</span> · 2 running · 1 waiting</span>
+        <span>branch</span><span>feat/daily-limit (2 worktrees)</span>
+        <span>finish</span><span>merge (rebase + fast-forward)</span>
+        <span>checks</span><span class="dim">review — · tests — · build —</span>
+      </div>
+      <h4>Recent features</h4>
+      <div class="hist">
+        <div><span>card-search filters</span><span class="green">merged</span><span>yesterday · 780k</span></div>
+        <div><span>price history graph</span><span class="green">PR #41 merged</span><span>Dec 9 · 1.1M</span></div>
+        <div><span>import fix</span><span class="red">stopped by you</span><span>Dec 8 · 90k</span></div>
+      </div>
+    </div>
+  </div>
+</div>

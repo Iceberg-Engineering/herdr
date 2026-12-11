@@ -1,0 +1,94 @@
+<h2>Horizontal: a strip across the top of the Herdr window</h2>
+<p class="subtitle">Same three teams. Projects sit side by side instead of stacked. Each mockup is drawn at full width, roughly the height it would take above your terminals. Click the one you like.</p>
+
+<style>
+  .hs { background:#16181d; color:#c9ccd3; font: 12px/1.4 ui-monospace, "JetBrains Mono", monospace; border-radius:6px; padding:8px 12px; }
+  .blue { color:#7aa2f7; } .amber { color:#e0af68; } .red { color:#f7768e; } .green { color:#9ece6a; }
+  .nm { color:#e6e8ec; } .dim { color:#5c616b; } .mut { color:#8a8f99; }
+  .dot { display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:5px; vertical-align:middle; }
+  .cols { display:flex; gap:0; }
+  .col { flex:1; min-width:0; padding:0 12px; border-left:1px solid #23262d; }
+  .col:first-child { border-left:none; padding-left:0; }
+  .col.need { box-shadow: inset 0 2px 0 #e0af68; }
+  .col.bad { box-shadow: inset 0 2px 0 #f7768e; }
+  .ph { display:flex; justify-content:space-between; color:#8a8f99; padding-top:5px; margin-bottom:4px; gap:8px; white-space:nowrap; }
+  .ph b { color:#e6e8ec; font-weight:600; }
+  .row { display:grid; grid-template-columns: 70px 1fr 40px 38px; gap:8px; align-items:center; padding:1px 0; }
+  .bar { height:4px; background:#23262d; border-radius:2px; position:relative; }
+  .bar i { position:absolute; left:0; top:0; bottom:0; border-radius:2px; background:#7aa2f7; }
+  .bar.warn i { background:#e0af68; }
+  .task { font-size:11px; color:#8a8f99; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .num { text-align:right; color:#8a8f99; font-size:11px; }
+  .line { display:flex; align-items:center; gap:0; }
+  .seg { flex:1; display:flex; align-items:center; gap:10px; padding:2px 14px; border-left:1px solid #23262d; min-width:0; white-space:nowrap; }
+  .seg:first-child { border-left:none; padding-left:0; }
+  .seg.tot { flex:none; color:#5c616b; font-size:11px; }
+  .pipe { display:flex; width:120px; flex:none; }
+  .step { flex:1; height:3px; background:#262a31; margin:0 1px; border-radius:2px; }
+  .step.done { background:#7aa2f7; }
+  .step.now { background:linear-gradient(90deg,#7aa2f7 55%,#262a31 55%); }
+  .step.need { background:#e0af68; } .step.bad { background:#f7768e; }
+  .lbl { font-size:11px; }
+  .sep { height:8px; }
+  .opt-h { font: 600 13px system-ui, sans-serif; margin: 4px 0 6px; }
+  .opt-p { font: 12px system-ui, sans-serif; color: var(--text-secondary, #888); margin: 6px 0 0; }
+  .pick { border:2px solid transparent; border-radius:8px; padding:10px; margin-bottom:16px; cursor:pointer; }
+  .pick.selected { border-color: var(--accent, #7aa2f7); }
+</style>
+
+<div class="pick" data-choice="a-horizontal" onclick="toggleSelect(this)">
+  <div class="opt-h">A · Columns: one column per project, members as rows inside</div>
+  <div class="hs">
+    <div class="cols">
+      <div class="col need">
+        <div class="ph"><span><b>moomin</b> · daily-limit · <span class="blue">BUILD</span></span><span>1h 12m · 412k</span></div>
+        <div class="row"><span class="nm"><span class="dot" style="background:#7aa2f7"></span>Börje</span><div class="bar"><i style="width:100%"></i></div><span class="num">1h12</span><span class="num">96k</span></div>
+        <div class="row"><span class="nm"><span class="dot" style="background:#7aa2f7"></span>backend</span><div class="task">limit counter in API</div><span class="num">24m</span><span class="num">140k</span></div>
+        <div class="row"><span class="nm amber"><span class="dot" style="background:#e0af68"></span>frontend</span><div class="task amber">needs you: banner copy?</div><span class="num">19m</span><span class="num">121k</span></div>
+      </div>
+      <div class="col need">
+        <div class="ph"><span><b>disc golf</b> · USB log · <span class="amber">PLAN</span></span><span>38m · 210k</span></div>
+        <div class="row"><span class="nm amber"><span class="dot" style="background:#e0af68"></span>Börje</span><div class="task amber">plan ready — approve?</div><span class="num">38m</span><span class="num">150k</span></div>
+        <div class="row"><span class="dim"><span class="dot" style="background:#3a3f48"></span>hardware</span><div class="task dim">done: USB pin budget</div><span class="num dim">12m</span><span class="num dim">60k</span></div>
+      </div>
+      <div class="col bad">
+        <div class="ph"><span><b>Fitness_meals</b> · meal swap · <span class="blue">CHECK</span></span><span>2h05 · 690k</span></div>
+        <div class="row"><span class="mut">checks</span><div class="task"><span class="green">review ✓</span> <span class="red">tests ✗</span></div><span></span><span></span></div>
+        <div class="row"><span class="nm"><span class="dot" style="background:#7aa2f7"></span>developer</span><div class="task">fixing 2 failing tests</div><span class="num">7m</span><span class="num">38k</span></div>
+      </div>
+    </div>
+  </div>
+  <p class="opt-p">About 4 lines tall. Each project gets an equal share of the width; a thin amber/red line on top of a column says "needs you" / "something failed". With 5+ projects the columns get narrow.</p>
+</div>
+
+<div class="pick" data-choice="c-horizontal" onclick="toggleSelect(this)">
+  <div class="opt-h">C · One line: all projects side by side as segments</div>
+  <div class="hs">
+    <div class="line">
+      <div class="seg"><b class="nm">moomin</b><div class="pipe"><div class="step done"></div><div class="step now"></div><div class="step"></div><div class="step"></div></div><span><span class="dot" style="background:#7aa2f7"></span><span class="dot" style="background:#7aa2f7"></span><span class="dot" style="background:#e0af68"></span></span><span class="lbl amber">frontend needs you</span><span class="lbl dim">1h12 · 412k</span></div>
+      <div class="seg"><b class="nm">disc golf</b><div class="pipe"><div class="step need"></div><div class="step"></div><div class="step"></div><div class="step"></div></div><span><span class="dot" style="background:#e0af68"></span></span><span class="lbl amber">approve plan</span><span class="lbl dim">38m · 210k</span></div>
+      <div class="seg"><b class="nm">Fitness_meals</b><div class="pipe"><div class="step done"></div><div class="step done"></div><div class="step bad"></div><div class="step"></div></div><span><span class="dot" style="background:#7aa2f7"></span></span><span class="lbl red">tests ✗</span><span class="lbl dim">2h05 · 690k</span></div>
+      <div class="seg tot">7 working · today 1.3M</div>
+    </div>
+  </div>
+  <p class="opt-p">One line, like a status bar. The 4-part bar is plan → build → check → done. Nothing per member except the dots; hover or click a project for detail.</p>
+</div>
+
+<div class="pick" data-choice="c-plus-a" onclick="toggleSelect(this)">
+  <div class="opt-h">C + A · The one-line bar always, and the project you're in opens as columns of its members</div>
+  <div class="hs">
+    <div class="line">
+      <div class="seg" style="background:#1d2026;border-radius:4px"><b class="nm">moomin</b><div class="pipe"><div class="step done"></div><div class="step now"></div><div class="step"></div><div class="step"></div></div><span class="lbl amber">frontend needs you</span><span class="lbl dim">1h12 · 412k</span></div>
+      <div class="seg"><b class="nm">disc golf</b><div class="pipe"><div class="step need"></div><div class="step"></div><div class="step"></div><div class="step"></div></div><span class="lbl amber">approve plan</span><span class="lbl dim">38m · 210k</span></div>
+      <div class="seg"><b class="nm">Fitness_meals</b><div class="pipe"><div class="step done"></div><div class="step done"></div><div class="step bad"></div><div class="step"></div></div><span class="lbl red">tests ✗</span><span class="lbl dim">2h05 · 690k</span></div>
+      <div class="seg tot">today 1.3M</div>
+    </div>
+    <div class="sep"></div>
+    <div class="cols">
+      <div class="col"><div class="row" style="grid-template-columns:70px 1fr 40px 38px"><span class="nm"><span class="dot" style="background:#7aa2f7"></span>Börje</span><div class="task">coordinating build</div><span class="num">1h12</span><span class="num">96k</span></div></div>
+      <div class="col"><div class="row"><span class="nm"><span class="dot" style="background:#7aa2f7"></span>backend</span><div class="task">limit counter in API</div><span class="num">24m</span><span class="num">140k</span></div></div>
+      <div class="col need"><div class="row"><span class="nm amber"><span class="dot" style="background:#e0af68"></span>frontend</span><div class="task amber">needs you: banner copy?</div><span class="num">19m</span><span class="num">121k</span></div></div>
+    </div>
+  </div>
+  <p class="opt-p">Two lines. Top: every project (C). Below: the members of the project in the Herdr space you're looking at (moomin here, highlighted), side by side. Switch space and the second line follows.</p>
+</div>
