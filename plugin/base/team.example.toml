@@ -3,7 +3,9 @@ base_version = "0.1.0"          # plugin version this team was generated from (X
 project = "moomin_collection"   # project name
 finish = "pr"                   # how work is finished: "merge" | "pr"
 share_status = false
-repos = ["."]                   # disc golf: [".", "../disc_golf_sw"]
+repos = ["."]                   # one repo: ["."]. Several: every repo as a sibling path
+                                # relative to the repo root, so the same file works in each:
+                                # ["../disc_golf", "../disc_golf_sw"]
 plans_dir = "docs/plans"
 
 # Exactly one leader, id "borje". Each member needs team/members/<id>.md.
@@ -14,6 +16,7 @@ role = "leader"
 kind = "leader"               # leader | builder | checker
 tier = "strong"               # strong | balanced | fast
 runner = "host"               # host | claude | codex | copilot
+base = "borje"                # base member file this came from (plugin base/members/<base>.md)
 
 # Another member, run on another tool. Its text is team/members/ulla.md.
 [[member]]
@@ -23,6 +26,7 @@ role = "reviewer"
 kind = "checker"
 tier = "balanced"
 runner = "codex"
+base = "reviewer"
 
 # Verification commands (names unique).
 [[check]]

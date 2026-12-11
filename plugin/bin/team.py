@@ -50,7 +50,7 @@ def main(argv=None) -> int:
             print("\n".join(problems))
             return 1
         return 0
-    problems = check_team(repo)
+    problems = check_team(repo, os.path.join(HERE, "..", "base", "members"))
     if problems:
         print("\n".join(problems))
         return 1

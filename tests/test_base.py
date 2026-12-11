@@ -44,6 +44,19 @@ class BaseTemplateTests(unittest.TestCase):
             for key in ("\nname:", "\nmodel:", "\nisolation:", "\ndescription:"):
                 self.assertNotIn(key, text, a)
 
+    def test_every_member_has_marker_once(self):
+        for a in ARCHETYPES | {"borje"}:
+            lines = read("members", a + ".md").splitlines()
+            self.assertEqual(lines.count(MARKER), 1, a)
+            after = lines[lines.index(MARKER) + 1:]
+            self.assertIn("## This project", after, a)
+
+    def test_team_example_sibling_repos(self):
+        text = read("team.example.toml")
+        self.assertIn('["../disc_golf", "../disc_golf_sw"]', text)
+        self.assertNotIn('[".", "../disc_golf_sw"]', text)
+        self.assertIn('base = "', text)
+
     def test_archetypes_report_back(self):
         for a in ARCHETYPES:
             self.assertIn("Report back to B\u00f6rje; you cannot talk to the user.",

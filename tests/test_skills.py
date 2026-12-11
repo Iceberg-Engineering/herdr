@@ -38,6 +38,27 @@ class SkillTests(unittest.TestCase):
                   "team.py drift", '"agent": "borje"', "git add -A", "greenfield"):
             self.assertIn(s, text)
 
+    def test_create_team_multi_repo_and_base(self):
+        text = read("create-team")
+        self.assertIn("sibling path relative to the repo root", text)
+        self.assertIn('["../disc_golf", "../disc_golf_sw"]', text)
+        self.assertIn('base = "', text)
+        self.assertNotIn("add an empty line, the line", text)
+
+    def test_update_team_base_rules(self):
+        text = read("update-team")
+        self.assertIn("`base`", text)
+        self.assertIn("everything above the marker", text)
+        self.assertNotIn("the whole file", text)
+        self.assertIn("sibling path relative to the repo root", text)
+        self.assertIn("team.py base-version", text)
+
+    def test_plugin_copy_by_version(self):
+        for name in NAMES:
+            text = read(name)
+            self.assertNotIn("ls -t", text, name)
+            self.assertIn("highest", text, name)
+
     def test_update_team_mentions(self):
         text = read("update-team")
         for s in ("base_version", "CHANGELOG.md", "<!-- base above, project below -->",
