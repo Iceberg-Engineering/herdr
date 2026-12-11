@@ -7,6 +7,10 @@ description: Use when the user asks to create, set up or bootstrap a project tea
 
 You set up a committed agent team, led by Börje, in the current repo. The team is defined once in `team/` and turned into each tool's agent files by `team.py generate`. Do the steps in order. Nothing is committed before the user approves.
 
+## First: a git repo
+
+Run `git rev-parse --show-toplevel`. If it fails, the folder is not a git repo: tell the user that teams live in git repos (the team is committed there, and the status recorder ignores sessions in folders outside a git repo), and ask whether to run `git init` here. Never run `git init` unless the user says so; without a repo, stop.
+
 ## 0. Find the plugin
 
 This file is `<plugin>/skills/create-team/SKILL.md`, so the plugin root is two levels above this skill's directory. If you were told this skill's base directory, use it. Otherwise find the plugin:

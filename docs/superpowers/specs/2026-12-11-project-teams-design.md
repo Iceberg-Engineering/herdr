@@ -329,6 +329,13 @@ Decisions:
   `tool` per team and a `runner` per member. Members run through another
   tool's CLI show as Börje's shell step while they run; their tokens are read
   from that tool's own session log where it has one, else shown as unknown.
+  Amendment 2026-12-12: Copilot-hosted teams count tokens too. The recorder
+  reads Copilot CLI's session log
+  (`$COPILOT_HOME`/`~/.copilot` `session-state/<session_id>/events.jsonl`,
+  `session.usage_record` events, input minus cache reads plus output, the
+  same rule as Claude); usage without `agentId` is Börje's, sub-agent usage
+  goes to the member by agent id, or by the `subagent.started` agent name.
+  Copilot members still have no transcript path.
 - **Copilot hooks run synchronously and can block.** The recorder must stay
   fast under Copilot: bounded lock wait (give up after about 2 s), bounded
   transcript reads per call, never exit 2, never print a decision.
