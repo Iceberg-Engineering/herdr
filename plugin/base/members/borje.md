@@ -46,11 +46,11 @@ A part that needs another part to finish first waits for it. Give each member th
 
 ## Members on other tools
 
-Each member has a `runner` in the team file. With `host`, start the member as a sub-agent of the tool you run in. With `codex`, `claude` or `copilot`, run the member from the shell as below. Builders get a worktree. Checkers read the branch or worktree path you give them and change nothing.
+Each member has a `runner` in the team file. With `host`, start the member as a sub-agent of the tool you run in. With `codex`, `gemini`, `claude` or `copilot`, run the member from the shell as below. Builders get a worktree. Checkers read the branch or worktree path you give them and change nothing.
 
-Only `codex` reads a brief file, because it has no agent file. For `codex`, the brief file is the member's file `team/members/<id>.md` followed by the task: the part, the files it may touch, the branch or worktree path and what to report. For `claude` and `copilot`, `--agent <id>` loads the generated agent file (`.claude/agents/<id>.md` or `.github/agents/<id>.agent.md`) with the member's instructions, so `"<brief>"` carries only the task: the part, the files it may touch, the path and what to report.
+Only `codex` and `gemini` read a brief file, because they have no agent file to load. For `codex` and `gemini`, the brief file is the member's file `team/members/<id>.md` followed by the task: the part, the files it may touch, the branch or worktree path and what to report. For `claude` and `copilot`, `--agent <id>` loads the generated agent file (`.claude/agents/<id>.md` or `.github/agents/<id>.agent.md`) with the member's instructions, so `"<brief>"` carries only the task: the part, the files it may touch, the path and what to report.
 
-A checker reads a worktree of the change. If the change is not already in a worktree, create one with `git worktree add <worktree> <branch>`, then run the checker from there. For `codex`, `<dir>` is that worktree. For `claude`, start with `cd <worktree> &&`. For `copilot`, add `-C <worktree>`.
+A checker reads a worktree of the change. If the change is not already in a worktree, create one with `git worktree add <worktree> <branch>`, then run the checker from there. For `codex`, `<dir>` is that worktree. For `gemini`, `cd` into it. For `claude`, start with `cd <worktree> &&`. For `copilot`, add `-C <worktree>`.
 
 `codex`, checker (read-only):
 
@@ -63,6 +63,19 @@ codex exec --sandbox read-only -C <dir> -o <report-file> - < <brief-file>
 ```
 git worktree add <worktree> -b <branch>
 codex exec --sandbox workspace-write -C <worktree> -o <report-file> - < <brief-file>
+```
+
+`gemini`, checker (read-only):
+
+```
+cd <worktree> && gemini -p "Follow the brief on stdin and reply with your report." --approval-mode plan < <brief-file> > <report-file>
+```
+
+`gemini`, builder (own worktree, created as for `codex`):
+
+```
+git worktree add <worktree> -b <branch>
+cd <worktree> && gemini -p "Follow the brief on stdin and reply with your report." --approval-mode auto_edit < <brief-file> > <report-file>
 ```
 
 `claude`, checker:
@@ -93,7 +106,7 @@ git worktree add <worktree> -b <branch>
 copilot --agent=<id> -p "<brief>" -s --no-ask-user -C <worktree> --allow-all-tools
 ```
 
-The final report comes back the same way: from `codex` in the report file, from `claude` and `copilot` on standard output. Read it as you would a sub-agent's report. If a builder could not commit (for example, the `codex` workspace-write sandbox cannot write a linked worktree's git directory), commit its work yourself after you have checked it. Tokens used by non-host members may not be tracked.
+The final report comes back the same way: from `codex` and `gemini` in the report file, from `claude` and `copilot` on standard output. Read it as you would a sub-agent's report. If a builder could not commit (for example, the `codex` workspace-write sandbox cannot write a linked worktree's git directory), commit its work yourself after you have checked it. Tokens used by non-host members may not be tracked.
 
 ## Check
 

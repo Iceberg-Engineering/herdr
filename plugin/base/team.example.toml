@@ -15,7 +15,7 @@ name = "Börje"
 role = "leader"
 kind = "leader"               # leader | builder | checker
 tier = "strong"               # strong | balanced | fast
-runner = "host"               # host | claude | codex | copilot
+runner = "host"               # host | claude | codex | copilot | gemini
 base = "borje"                # base member file this came from (plugin base/members/<base>.md)
 
 # Another member, run on another tool. Its text is team/members/ulla.md.

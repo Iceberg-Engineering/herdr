@@ -50,6 +50,17 @@ class TeamFileTests(unittest.TestCase):
             f.write(text.replace('runner = "codex"', 'runner = "gpt"'))
         self.assertTrue(any("runner" in p and "gpt" in p for p in check_team(repo)))
 
+    def test_gemini_runner_accepted_gpt_rejected(self):
+        repo = self.repo("repo_ok")
+        path = os.path.join(repo, "team", "team.toml")
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        for runner, ok in (("gemini", True), ("gpt", False)):
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(text.replace('runner = "codex"', f'runner = "{runner}"'))
+            bad = [p for p in check_team(repo) if "runner" in p]
+            self.assertEqual(bad == [], ok, bad)
+
     def _set_base(self, repo, value):
         path = os.path.join(repo, "team", "team.toml")
         with open(path, encoding="utf-8") as f:
