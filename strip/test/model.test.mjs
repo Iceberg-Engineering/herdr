@@ -384,3 +384,16 @@ test("ended teams get no column; active team in same project does", () => {
   assert.ok(m.findTeam(s, [], "old"));
   assert.ok(m.buildDetail(old, [], NOW));
 });
+
+test("remote needs-you does not widen and sets waitingOn", () => {
+  const s = fx("needs-you");
+  const v = m.buildView(null, [{ login: "kristofer", status: s }], none, NOW, 900);
+  const c = v.columns[0];
+  assert.equal(c.owner, "kristofer");
+  assert.ok(c.needsYou);
+  assert.equal(c.wide, false);
+  assert.equal(c.waitingOn, "kristofer");
+  const l = m.buildView(s, [], none, NOW, 900).columns[0];
+  assert.equal(l.wide, true);
+  assert.equal(l.waitingOn, null);
+});

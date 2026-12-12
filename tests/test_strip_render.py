@@ -95,6 +95,17 @@ class RenderTests(unittest.TestCase):
         self.assertIn(".border_l", lines[i])
         self.assertIn(amber, lines[i])
 
+    def test_render_remote_needs_you_is_a_note(self):
+        amber = theme_value("ansi3")
+        self.assertTrue(amber)
+        with open(os.path.join(FIXTURES, "needs-you.json")) as f:
+            status = json.load(f)
+        code, out = spec("empty.json", {"remote": [{"login": "kristofer", "status": status}]})
+        self.assertEqual(code, 0, out)
+        self.assertIn("waiting on kristofer", out)
+        line = next(l for l in out.splitlines() if '"col-kristofer:s0"' in l)
+        self.assertNotIn(amber, line)
+
     def test_render_working_row_accent(self):
         accent = theme_value("accent")
         self.assertTrue(accent)
