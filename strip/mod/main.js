@@ -2,7 +2,8 @@ import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import * as fs from "fs/promises";
 import { theme, home, readTextFile, watchFolder, window, checking, spaces, panes, focused, exec } from "herdr";
-import { GAP, buildView, parseStatus, hereFolders, buildDetail, findTeam, parseWorktrees, resolveUnder, parseFeed } from "./model.js";
+import { GAP, buildView, parseStatus, hereFolders, buildDetail, findTeam, parseWorktrees, resolveUnder, parseFeed,
+  sharesStatus, shareNote } from "./model.js";
 
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
@@ -46,6 +47,9 @@ export default class Team extends View {
     // [] for none, "error" when the helper failed). Polled only while set.
     this.feed = this.fx && isObj(this.fx.feed) ? this.fx.feed : null;
     this.feedSeq = 0;
+    // Text of the share helper's last problem; non-empty shows "sharing paused".
+    this.shareError = this.fx && typeof this.fx.shareError === "string" ? this.fx.shareError : null;
+    this.sharing = false; // a share run is in flight
     this.h = cx.focus_handle();
     if (this.fx || checking()) return;
     this.reload(cx);
@@ -54,6 +58,9 @@ export default class Team extends View {
     cx.timer.every(10000, (cx) => {
       if (window()?.visible !== false) { this.reload(cx); if (!this.watching) this.watch(cx); }
     });
+    // Share and fetch team status every 30 s, only while a local team opted in or
+    // others' status files exist. Not gated on visibility: the others need our pushes.
+    cx.timer.every(30000, (cx) => this.share(cx));
     // One timer for the feed; it does nothing unless a feed is shown.
     cx.timer.every(3000, (cx) => {
       if (this.feed && window()?.visible !== false) this.pollFeed(cx);
@@ -110,15 +117,39 @@ export default class Team extends View {
           const v = parseStatus(await read(`${dir}/remote/${n}`), prev ? prev.data : null);
           if (v && typeof v.login === "string" && v.status) remote.push({ name: n, data: v, login: v.login, status: v.status });
         }
+        const err = await read(`${dir}/share-error.txt`);
         if (seq !== this.seq) return; // a newer reload started; its result wins
         this.status = status;
         this.remote = remote;
+        if (err !== undefined) this.shareError = err;
         cx.notify();
       } catch { /* keep what we have */ }
     });
   }
 
   live() { return !this.fx && !checking(); }
+
+  share(cx) {
+    if (!this.live() || this.sharing) return;
+    this.sharing = true;
+    cx.spawn(async (cx) => {
+      try {
+        let on = this.remote.length > 0;
+        const teams = isObj(this.status) && Array.isArray(this.status.teams) ? this.status.teams : [];
+        const repos = [...new Set(teams.map((t) => isObj(t) && typeof t.repo === "string" ? t.repo : "").filter((r) => r))];
+        for (const repo of repos) {
+          if (on) break;
+          try { on = sharesStatus(await readTextFile(`${repo}/team/team.toml`)); } catch { /* no team file */ }
+        }
+        if (!on) return;
+        const helper = `${home()}/.config/herdr-app/mods/team/helper.py`;
+        await exec("python3", ["-I", helper, "share"], { timeout: 20000 });
+        this.reload(cx);
+      } catch { /* the helper writes its own errors; try again next tick */ } finally {
+        this.sharing = false;
+      }
+    });
+  }
 
   open(c, cx) {
     this.sel = c.key;
@@ -230,10 +261,17 @@ export default class Team extends View {
       const now = fx && typeof fx.now === "number" ? fx.now : Date.now();
       return this.root().child(this.detail(col, buildDetail(found.team, found.history, now), t));
     }
-    if (view.empty) return this.root().child(div().text_color(t.dim).child("No teams running"));
+    const note = shareNote(this.shareError);
+    const paused = note === null ? null : div().id("share-paused").flex_none().text_size(11).text_color(t.dim)
+      .tooltip(note).child("sharing paused");
+    if (view.empty) {
+      return this.root().child(h_flex().gap(GAP).child(div().text_color(t.dim).child("No teams running"))
+        .when(paused !== null, (el) => el.child(paused)));
+    }
     const strip = h_flex().id("team-cols").flex_1().min_h(0).w_full().items_start().gap(GAP)
       .overflow_x_scrollbar()
-      .children(view.columns.map((c) => this.column(c, t)));
+      .children(view.columns.map((c) => this.column(c, t)))
+      .when(paused !== null, (el) => el.child(paused));
     return this.root().child(strip);
   }
 

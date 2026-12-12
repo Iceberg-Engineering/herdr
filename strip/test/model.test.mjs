@@ -326,3 +326,21 @@ test("test_feed_view_model", () => {
   assert.equal(m.parseFeed("{}"), null);
   assert.deepEqual(m.parseFeed("[]"), []);
 });
+
+test("sharesStatus is true only for a literal true", () => {
+  assert.equal(m.sharesStatus('project = "d"\nshare_status = true\n'), true);
+  assert.equal(m.sharesStatus("share_status=true # on"), true);
+  assert.equal(m.sharesStatus("share_status = false"), false);
+  assert.equal(m.sharesStatus('share_status = "true"'), false);
+  assert.equal(m.sharesStatus("# share_status = true"), false);
+  assert.equal(m.sharesStatus(null), false);
+  assert.equal(m.sharesStatus(undefined), false);
+});
+
+test("shareNote: first line of a non-empty error, else null", () => {
+  assert.equal(m.shareNote("disc: git push: denied\n"), "disc: git push: denied");
+  assert.equal(m.shareNote(""), null);
+  assert.equal(m.shareNote("  \n"), null);
+  assert.equal(m.shareNote(null), null);
+  assert.equal(m.shareNote(undefined), null);
+});
