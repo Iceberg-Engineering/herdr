@@ -4,7 +4,7 @@ Every plugin release adds an entry here, even a one-line "No base changes." entr
 
 ## 0.1.5
 
-No base changes. A new `PostToolUse` hook records what a team produces: pull requests from `gh pr create`, branches pushed for the first time, commits, and claude.ai artifacts and docs it publishes. The Herdr strip's detail panel lists them for the current feature under Output (who made each, when; PRs, branches on GitHub and pages open on a click), and a finished feature keeps its PRs and pages under Recent features. They stay in `status.json` on this machine and are never shared.
+No base changes. A new `PostToolUse` hook records what a team produces: pull requests from `gh pr create`, branches pushed for the first time, commits, and claude.ai artifacts and docs it publishes. The Herdr strip's detail panel lists them for the current feature under Output (who made each, when; PRs, branches on GitHub and pages open on a click), and a finished feature keeps its PRs and pages under Recent features. They stay in `status.json` on this machine and are never shared. A team with no feature in progress shows no phase bar; its column and detail panel say "no feature in progress" instead of an empty bar.
 
 ## 0.1.4
 

@@ -85,6 +85,28 @@ class RenderTests(unittest.TestCase):
         line = next(l for l in out.splitlines() if '"output-2"' in l)
         self.assertNotIn("on_click", line)  # a commit has no link
 
+    def test_render_no_phase_hides_the_bar(self):
+        import json as _j
+        with open(os.path.join(FIXTURES, "one-team.json")) as f:
+            status = _j.load(f)
+        for t in status["teams"]:
+            t["phase"] = None
+            t["feature"] = None
+        tmp = os.path.join(FIXTURES, "_nophase.json")
+        with open(tmp, "w") as f:
+            _j.dump(status, f)
+        try:
+            code, out = spec("_nophase.json")
+            self.assertEqual(code, 0, out)
+            self.assertNotIn("phase-seg-", out)
+            self.assertIn("no feature in progress", out)
+            code, out = spec("_nophase.json", {"sel": "s0"})
+            self.assertEqual(code, 0, out)
+            self.assertNotIn("detail-phase-", out)
+            self.assertIn("no feature in progress", out)
+        finally:
+            os.remove(tmp)
+
     def test_render_one_team(self):
         code, out = spec("one-team.json")
         self.assertEqual(code, 0, out)

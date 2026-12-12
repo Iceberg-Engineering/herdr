@@ -9,6 +9,8 @@ const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
 // Logical px of the block from an on_size_change size. One place to add a
 // zoom correction if the live screenshot shows it is needed.
+const NO_FEATURE = "no feature in progress";
+
 export function pxFromSize(size) {
   return isObj(size) && typeof size.width === "number" ? size.width : 0;
 }
@@ -319,7 +321,8 @@ export default class Team extends View {
     return v_flex().gap(3).child(top)
       .when(c.waitingOn !== null, (el) => el.child(
         div().text_size(11).text_color(colors().needs).child("waiting on " + c.waitingOn)))
-      .child(this.phaseBar(c, t));
+      // No phase yet (Börje has not started a feature): no bar; the feature line says so.
+      .when(c.phase !== null, (el) => el.child(this.phaseBar(c, t)));
   }
 
   phaseBar(c, t) {
@@ -336,8 +339,10 @@ export default class Team extends View {
     const checks = c.checks.map((k) => div().flex_none()
       .text_color(k.ok === false ? colors().failed : k.ok === true ? t.foreground : t.dim)
       .child(k.name + " " + CHECK_MARK[k.ok]));
+    const idle = c.phase === null && !c.feature;
     return h_flex().gap(6).min_w(0).text_size(11)
-      .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(c.feature))
+      .child(div().flex_1().min_w(0).truncate().text_color(idle ? t.dim : t.foreground)
+        .child(idle ? NO_FEATURE : c.feature))
       .children(checks);
   }
 
@@ -381,7 +386,9 @@ export default class Team extends View {
           .child(this.link("recent-" + i + "-out-" + j, o.label, o.url, t)))))));
     }
     return v_flex().id("detail-" + c.key).flex_1().min_h(0).w_full().gap(4)
-      .child(top).child(this.phaseLabels(h, t)).child(body);
+      .child(top)
+      .child(h.phase === null ? div().text_size(11).text_color(t.dim).child(NO_FEATURE) : this.phaseLabels(h, t))
+      .child(body);
   }
 
   // ---- Live feed of one member ----

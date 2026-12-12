@@ -306,7 +306,7 @@ export function buildDetail(team, history, now) {
   return {
     project, repo: str(t.repo),
     header: {
-      phases, stopped: phase === "stopped",
+      phases, stopped: phase === "stopped", phase,
       startedBy: str(t.started_by) || "–", started: clock(started),
       time: started === null ? "–" : fmtTime((ended ?? n) - started),
       tokens: fmtTokens(t.tokens),
