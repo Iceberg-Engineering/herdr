@@ -67,13 +67,14 @@ function buildRows(t, needs, now) {
   for (const m of members) {
     if (!isObj(m)) continue;
     const status = m.status;
-    if (status !== "working" && status !== "waiting" && status !== "failed") continue; // idle and done are hidden
+    const isNeeds = !!needs && needs.member !== "" && (needs.member === m.id || needs.member === m.name);
+    // idle and done are hidden, unless the team is waiting on this member
+    if (!isNeeds && status !== "working" && status !== "waiting" && status !== "failed") continue;
     const name = str(m.name) || str(m.id);
-    const isNeeds = needs && (needs.member === m.id || needs.member === m.name);
     const started = num(m.started);
     rows.push({
       name, role: str(m.role),
-      text: str(m.task) || str(m.step),
+      text: (isNeeds && needs.question) || str(m.task) || str(m.step),
       time: started === null ? "–" : fmtTime(now - started),
       tokens: fmtTokens(m.tokens),
       state: status === "failed" ? "failed" : isNeeds ? "needs" : status,
@@ -220,7 +221,7 @@ export function parseFeed(text) {
 
 function detailMember(m, needs, now) {
   const status = str(m.status) || "idle";
-  const isNeeds = needs !== null && status !== "done" && (needs.member === m.id || needs.member === m.name);
+  const isNeeds = needs !== null && needs.member !== "" && (needs.member === m.id || needs.member === m.name);
   const started = num(m.started);
   const ended = num(m.ended);
   const text = isNeeds && needs.question ? 'needs you: "' + needs.question + '"'

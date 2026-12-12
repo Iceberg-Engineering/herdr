@@ -344,3 +344,19 @@ test("shareNote: first line of a non-empty error, else null", () => {
   assert.equal(m.shareNote(null), null);
   assert.equal(m.shareNote(undefined), null);
 });
+
+for (const status of ["idle", "done"]) {
+  test("needs-you member always gets a row when " + status, () => {
+    const s = fx("one-team");
+    const mk = (id, st) => ({ id, name: id, status: st, started: null, tokens: 0, task: "t" });
+    s.teams[0].members = [mk("w1", "working"), mk("ulla", status)];
+    s.teams[0].needs_you = { member: "ulla", question: "Which USB connector?" };
+    const c = m.buildView(s, [], none, NOW, 900).columns[0];
+    assert.deepEqual(c.rows.map((r) => r.name), ["ulla", "w1"]);
+    assert.equal(c.rows[0].state, "needs");
+    assert.equal(c.rows[0].text, "Which USB connector?");
+    const d = m.buildDetail(s.teams[0], [], NOW).members.find((r) => r.name === "ulla");
+    assert.equal(d.state, "needs");
+    assert.equal(d.text, 'needs you: "Which USB connector?"');
+  });
+}

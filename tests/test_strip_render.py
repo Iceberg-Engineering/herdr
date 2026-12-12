@@ -82,11 +82,11 @@ class RenderTests(unittest.TestCase):
         self.assertNotIn("Quinn", out)  # idle members are hidden
         self.assertEqual(len(re.findall(r'phase-seg-\d"', out)), 4, out)
         line = next(l for l in out.splitlines() if '"col-s0"' in l)
-        for name in ("blocked", "ansi1"):
+        for name in ("ansi3", "ansi1"):
             self.assertNotIn(theme_value(name), line)
 
     def test_render_needs_you_amber(self):
-        amber = theme_value("blocked")
+        amber = theme_value("ansi3")
         self.assertTrue(amber)
         code, out = spec("needs-you.json")
         self.assertEqual(code, 0, out)
@@ -94,6 +94,15 @@ class RenderTests(unittest.TestCase):
         i = next(n for n, l in enumerate(lines) if '"col-s0"' in l)
         self.assertIn(".border_l", lines[i])
         self.assertIn(amber, lines[i])
+
+    def test_render_working_row_accent(self):
+        accent = theme_value("accent")
+        self.assertTrue(accent)
+        code, out = spec("one-team.json")
+        self.assertEqual(code, 0, out)
+        lines = out.splitlines()
+        i = next(n for n, l in enumerate(lines) if 'text "Dana' in l)
+        self.assertIn(accent, " ".join(lines[max(0, i - 3):i + 1]))
 
     def test_render_failed_red(self):
         red = theme_value("ansi1")

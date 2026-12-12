@@ -28,6 +28,13 @@ export function fitRows(rows, slots) {
   return { shown: rows.slice(0, n), more: rows.length - n };
 }
 
+// The one place status meaning maps to theme colours (matches the mockup:
+// working blue, needs-you amber, failed red, done green, idle grey).
+function colors() {
+  const t = theme();
+  return { working: t.accent, needs: t.ansi3, failed: t.ansi1, done: t.ansi2, dim: t.dim };
+}
+
 const CHECK_MARK = { true: "✓", false: "✗", null: "·" };
 
 export default class Team extends View {
@@ -276,7 +283,7 @@ export default class Team extends View {
   }
 
   column(c, t) {
-    const edge = c.needsYou ? t.blocked : c.failed ? t.ansi1 : t.border;
+    const edge = c.needsYou ? colors().needs : c.failed ? colors().failed : t.border;
     const col = v_flex().id("col-" + c.key).flex_none().w(c.w).h_full().min_h(0).overflow_hidden()
       .gap(3).px(6).py(2).border_l(3).border_color(edge).rounded(3)
       .when(this.sel === c.key, (el) => el.bg(t.selected))
@@ -304,8 +311,8 @@ export default class Team extends View {
 
   phaseBar(c, t) {
     const segs = [1, 2, 3, 4].map((i) => {
-      const color = c.phase === "stopped" ? t.ansi1
-        : typeof c.phase === "number" && i <= c.phase ? (c.phase === 4 ? t.done : t.working)
+      const color = c.phase === "stopped" ? colors().failed
+        : typeof c.phase === "number" && i <= c.phase ? (c.phase === 4 ? colors().done : colors().working)
         : t.border;
       return div().id(c.key + "-phase-seg-" + i).flex_1().h(3).rounded(2).bg(color);
     });
@@ -314,7 +321,7 @@ export default class Team extends View {
 
   featureLine(c, t) {
     const checks = c.checks.map((k) => div().flex_none()
-      .text_color(k.ok === false ? t.ansi1 : k.ok === true ? t.foreground : t.dim)
+      .text_color(k.ok === false ? colors().failed : k.ok === true ? t.foreground : t.dim)
       .child(k.name + " " + CHECK_MARK[k.ok]));
     return h_flex().gap(6).min_w(0).text_size(11)
       .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(c.feature))
@@ -322,8 +329,8 @@ export default class Team extends View {
   }
 
   row(r, t) {
-    const color = r.state === "needs" ? t.blocked : r.state === "failed" ? t.ansi1
-      : r.state === "working" ? t.working : t.dim;
+    const color = r.state === "needs" ? colors().needs : r.state === "failed" ? colors().failed
+      : r.state === "working" ? colors().working : t.dim;
     return h_flex().gap(6).min_w(0).text_size(11)
       .child(div().flex_none().text_color(color).child(r.name + (r.role ? " (" + r.role + ")" : "")))
       .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(r.text))
@@ -352,7 +359,7 @@ export default class Team extends View {
     if (d.recent.length) {
       body.child(this.section("Recent features", t).children(d.recent.map((r) => h_flex().gap(8).min_w(0).text_size(11)
         .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(r.feature))
-        .child(div().flex_none().text_color(r.outcome === "stopped" ? t.ansi1 : t.done).child(r.outcome))
+        .child(div().flex_none().text_color(r.outcome === "stopped" ? colors().failed : colors().done).child(r.outcome))
         .child(div().flex_none().text_color(t.dim).child(r.tokens)))));
     }
     return v_flex().id("detail-" + c.key).flex_1().min_h(0).w_full().gap(4)
@@ -373,10 +380,10 @@ export default class Team extends View {
     const note = (text, color) => body.child(div().text_size(11).text_color(color).child(text));
     if (!f.path) note("No live feed for this member", t.dim);
     else if (f.rows === null) note("Loading…", t.dim);
-    else if (f.rows === "error") note("Could not read the feed", t.ansi1);
+    else if (f.rows === "error") note("Could not read the feed", colors().failed);
     else if (f.rows.length === 0) note("Nothing yet", t.dim);
     else {
-      const color = { read: t.dim, edit: t.accent, run: t.working, output: t.dim, say: t.foreground };
+      const color = { read: t.dim, edit: t.accent, run: colors().working, output: t.dim, say: t.foreground };
       body.children(f.rows.map((r, i) => h_flex().id("feed-" + i).gap(8).min_w(0).items_start().text_size(11)
         .child(div().flex_none().w(34).text_color(t.dim).child(r.time))
         .child(div().flex_none().w(44).text_color(color[r.kind]).child(r.label))
@@ -393,7 +400,7 @@ export default class Team extends View {
   phaseLabels(h, t) {
     const steps = h.phases.map((p, i) => {
       // As the mockup: done steps filled, the current one half filled, later ones the bare track.
-      const fill = h.stopped ? t.ansi1 : p.state === "done" && i === 3 ? t.done : t.working;
+      const fill = h.stopped ? colors().failed : p.state === "done" && i === 3 ? colors().done : colors().working;
       const bar = p.state === "now" && !h.stopped
         ? h_flex().h(3).rounded(2).overflow_hidden()
           .child(div().flex_1().h_full().bg(fill)).child(div().flex_1().h_full().bg(t.border))
@@ -406,16 +413,16 @@ export default class Team extends View {
   }
 
   memberRow(m, i, t) {
-    const color = m.state === "needs" ? t.blocked : m.state === "failed" ? t.ansi1
-      : m.state === "working" ? t.working : t.dim;
+    const color = m.state === "needs" ? colors().needs : m.state === "failed" ? colors().failed
+      : m.state === "working" ? colors().working : t.dim;
     const quiet = m.state === "idle" || m.state === "done";
     return h_flex().id("member-" + i).gap(8).cursor_pointer().hover((s) => s.bg(t.hover))
       .on_click((_e, cx) => this.openFeed(m, cx)).min_w(0).text_size(11)
       .child(div().flex_none().w(6).h(6).rounded_full().bg(color))
-      .child(div().flex_none().text_color(m.state === "needs" ? t.blocked : quiet ? t.dim : t.foreground).child(m.name))
+      .child(div().flex_none().text_color(m.state === "needs" ? colors().needs : quiet ? t.dim : t.foreground).child(m.name))
       .child(div().flex_none().text_color(t.dim).child(m.role))
       .child(div().flex_none().text_color(t.dim).child(m.model))
-      .child(div().flex_1().min_w(0).truncate().text_color(m.state === "needs" ? t.blocked : quiet ? t.dim : t.foreground)
+      .child(div().flex_1().min_w(0).truncate().text_color(m.state === "needs" ? colors().needs : quiet ? t.dim : t.foreground)
         .child(m.text))
       .child(div().flex_none().text_color(t.dim).child(m.time))
       .child(div().flex_none().text_color(t.dim).child(m.tokens));
@@ -441,7 +448,7 @@ export default class Team extends View {
     for (const p of wt) sec.child(kv("", div().flex_1().min_w(0).truncate().text_color(t.dim).child(p)));
     sec.child(kv("finish", div().text_color(t.foreground).child(f.finish)));
     sec.child(kv("checks", h_flex().gap(6).children(f.checks.length ? f.checks.map((k) => div()
-      .text_color(k.ok === false ? t.ansi1 : k.ok === true ? t.foreground : t.dim)
+      .text_color(k.ok === false ? colors().failed : k.ok === true ? t.foreground : t.dim)
       .child(k.name + " " + k.text)) : [div().text_color(t.dim).child("–")])));
     return sec;
   }
