@@ -180,6 +180,8 @@ export function hereFolders(spaces, panes, focused) {
 const PHASE_LABELS = ["plan", "build", "check", "done"];
 const CHECK_TEXT = { passed: "✓", failed: "✗" };
 const RECENT_MAX = 5;
+// Runners named in the Model column when a member has no model.
+const RUNNERS = ["codex", "claude", "copilot", "antigravity"];
 
 function clock(ms) {
   if (ms === null) return "–";
@@ -196,7 +198,7 @@ function detailMember(m, needs, now) {
     : str(m.task) || str(m.step) || (status === "waiting" || status === "idle" ? status : "");
   return {
     name: str(m.name) || str(m.id), role: str(m.role),
-    model: str(m.model) || str(m.runner) || "–",
+    model: str(m.model) || (RUNNERS.includes(m.runner) ? m.runner : "–"),
     text,
     time: started === null ? "–" : fmtTime((ended ?? now) - started),
     tokens: fmtTokens(m.tokens),
@@ -276,4 +278,23 @@ export function parseWorktrees(stdout, repo) {
     out.push(parent && p.startsWith(parent + "/") ? p.slice(parent.length + 1) : p);
   }
   return out;
+}
+
+// Absolute path of plan inside repo, or null when it is empty, holds a NUL,
+// or lands outside repo (absolute elsewhere or a ".." escape).
+export function resolveUnder(repo, plan) {
+  if (typeof repo !== "string" || typeof plan !== "string" || !repo.startsWith("/") || !plan) return null;
+  if (repo.includes("\0") || plan.includes("\0")) return null;
+  const norm = (p) => {
+    const out = [];
+    for (const seg of p.split("/")) {
+      if (seg === "" || seg === ".") continue;
+      if (seg === "..") { if (!out.length) return null; out.pop(); } else out.push(seg);
+    }
+    return "/" + out.join("/");
+  };
+  const root = norm(repo);
+  if (root === null || root === "/") return null;
+  const abs = norm(plan.startsWith("/") ? plan : root + "/" + plan);
+  return abs !== null && abs.startsWith(root + "/") ? abs : null;
 }

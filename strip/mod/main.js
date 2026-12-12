@@ -2,7 +2,7 @@ import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import * as fs from "fs/promises";
 import { theme, home, readTextFile, watchFolder, window, checking, spaces, panes, focused, exec } from "herdr";
-import { GAP, buildView, parseStatus, hereFolders, buildDetail, findTeam, parseWorktrees } from "./model.js";
+import { GAP, buildView, parseStatus, hereFolders, buildDetail, findTeam, parseWorktrees, resolveUnder } from "./model.js";
 
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
@@ -142,8 +142,8 @@ export default class Team extends View {
   }
 
   openPlan(repo, plan, cx) {
-    if (!this.live() || !repo || !plan) return;
-    const abs = plan.startsWith("/") ? plan : repo.replace(/\/+$/, "") + "/" + plan;
+    const abs = resolveUnder(repo, plan);
+    if (!this.live() || abs === null) return;
     cx.spawn(async () => {
       try { await exec("xdg-open", [abs], { timeout: 5000 }); } catch { /* nothing to show */ }
     });
@@ -174,6 +174,7 @@ export default class Team extends View {
     const col = this.sel === null ? null : view.columns.find((c) => c.key === this.sel);
     const found = col ? findTeam(fx ? fx.status : this.status,
       fx ? fx.remote : this.remote, col.key) : null;
+    if (this.sel !== null && !found) { this.sel = null; this.worktrees = null; } // its team is gone
     if (found) {
       const now = fx && typeof fx.now === "number" ? fx.now : Date.now();
       return this.root().child(this.detail(col, buildDetail(found.team, found.history, now), t));
@@ -276,9 +277,14 @@ export default class Team extends View {
 
   phaseLabels(h, t) {
     const steps = h.phases.map((p, i) => {
-      const color = h.stopped ? t.ansi1 : p.state === "todo" ? t.border : p.state === "done" && i === 3 ? t.done : t.working;
+      // As the mockup: done steps filled, the current one half filled, later ones the bare track.
+      const fill = h.stopped ? t.ansi1 : p.state === "done" && i === 3 ? t.done : t.working;
+      const bar = p.state === "now" && !h.stopped
+        ? h_flex().h(3).rounded(2).overflow_hidden()
+          .child(div().flex_1().h_full().bg(fill)).child(div().flex_1().h_full().bg(t.border))
+        : div().h(3).rounded(2).bg(h.stopped || p.state !== "todo" ? fill : t.border);
       return v_flex().id("detail-phase-" + i).flex_1().gap(1)
-        .child(div().h(3).rounded(2).bg(color))
+        .child(bar)
         .child(div().text_size(10).text_color(p.state === "now" ? t.foreground : t.dim).child(p.label));
     });
     return h_flex().gap(2).w_full().children(steps);
@@ -306,7 +312,7 @@ export default class Team extends View {
       .child(v);
     const sec = this.section("This feature", t);
     const local = !c.owner;
-    if (local && f.plan) {
+    if (local && resolveUnder(d.repo, f.plan) !== null) {
       sec.child(kv("plan", div().id("plan-link").flex_1().min_w(0).truncate().text_color(t.accent)
         .cursor_pointer().hover((s) => s.underline())
         .on_click((_e, cx) => this.openPlan(d.repo, f.plan, cx))
