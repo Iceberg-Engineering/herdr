@@ -45,7 +45,8 @@
             "async": true,
             "timeout": 10
           }
-        ]
+        ],
+        "matcher": "Bash|mcp__.*"
       }
     ],
     "SubagentStart": [

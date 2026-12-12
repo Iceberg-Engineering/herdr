@@ -7,17 +7,18 @@ LABEL_MAX = 120
 TEXT_MAX = 200_000
 BASH_TOOLS = ("Bash", "bash", "shell")
 PR_RE = re.compile(r"https://github\.com/([\w.-]+)/([\w.-]+)/pull/(\d+)\b")
-GH_PR_CREATE_RE = re.compile(r"\bgh\s+pr\s+create\b")
-GIT_COMMIT_RE = re.compile(r"\bgit\s+(?:-C\s+\S+\s+)?commit\b")
-GIT_PUSH_RE = re.compile(r"\bgit\s+(?:-C\s+\S+\s+)?push\b")
-COMMIT_LINE_RE = re.compile(r"^\[(\S+)(?: \(root-commit\))? ([0-9a-f]{7,40})\] (.+)$", re.M)
+GH_PR_CREATE_RE = re.compile(r"\bgh\b[^;&|\n]*?\bpr\s+create\b")
+GIT_COMMIT_RE = re.compile(r"\bgit(?:\s+-[Cc]\s+\S+)*\s+commit\b")
+GIT_PUSH_RE = re.compile(r"\bgit(?:\s+-[Cc]\s+\S+)*\s+push\b")
+COMMIT_LINE_RE = re.compile(r"^\[(.+?)(?: \(root-commit\))? ([0-9a-f]{7,40})\] (.+)$", re.M)
 PUSH_TO_RE = re.compile(r"^To (\S+)$", re.M)
 NEW_BRANCH_RE = re.compile(r"^ \* \[new branch\]\s+\S+ -> (\S+)$", re.M)
-GITHUB_REMOTE_RE = re.compile(r"^(?:(?:git@)?github\.com:|ssh://git@github\.com/|https://github\.com/)"
+GITHUB_REMOTE_RE = re.compile(r"^(?:(?:git@)?github\.com:|ssh://(?:git@)?github\.com/|https://github\.com/)"
                               r"([\w.-]+)/([\w.-]+?)(?:\.git)?/?$")
 PAGE_URL_RE = re.compile(r"https://claude\.ai/(?:artifact|doc|docs|public/artifacts)/[A-Za-z0-9_-]+")
 # Tools that publish a page (not the ones that only read one).
-PAGE_TOOL_RE = re.compile(r"^mcp__.*(?:artifact|docs).*__(?:publish_\w+|edit_version|create\w*|batch)$", re.I)
+# Claude Code names MCP tools mcp__<server>__<tool>; Copilot CLI <server>-<tool>.
+PAGE_TOOL_RE = re.compile(r"^(?:mcp__)?.*(?:artifact|docs).*(?:__|-)(?:publish_\w+|edit_version|create\w*|batch)$", re.I)
 
 
 def _text(v, out: list, budget: list) -> None:

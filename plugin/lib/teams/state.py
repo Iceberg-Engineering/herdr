@@ -351,6 +351,7 @@ def _append_history(sdir: str, s: dict, now_ms: int) -> None:
         hist = []
     if any(isinstance(h, dict) and h.get("repo") == s["repo"] and h.get("plan") == rel
            for h in hist):
+        s["plan_recorded"] = rel
         return
     outputs = named([o for o in s.get("outputs") or [] if isinstance(o, dict) and o.get("plan") == rel],
                     load_team(s["repo"]))
@@ -359,6 +360,7 @@ def _append_history(sdir: str, s: dict, now_ms: int) -> None:
                  "ended": now_ms, "repo": s["repo"], "plan": rel,
                  "session_id": s["session_id"]})
     write_json(hpath, hist[-100:])
+    s["plan_recorded"] = rel
 
 
 def _add_outputs(s: dict, ev: dict, aid, atype, plan, now_ms: int) -> None:
@@ -405,7 +407,8 @@ def _apply(sdir: str, s: dict, ev: dict, now_ms: int) -> None:
         found = active_plan(s["repo"], team.plans_dir) if team.plans_dir else None
         if found:
             s["plan"] = found[0]
-    current_plan = found[0] if found else None
+    # After a plan closes, output still belongs to it until Stop writes its history entry.
+    current_plan = found[0] if found else (s.get("plan") if s.get("plan") != s.get("plan_recorded") else None)
 
     if aid and is_copilot(s) and _apply_copilot_sub(s, ev, name, aid, atype, now_ms):
         return
