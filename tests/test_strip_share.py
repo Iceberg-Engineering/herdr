@@ -30,9 +30,13 @@ plans_dir = "docs/plans"
 """
 
 
-def git(*args, cwd=None, check=True):
-    r = subprocess.run([GIT, *args], cwd=cwd, capture_output=True, text=True,
-                       env={**os.environ, "GIT_CONFIG_NOSYSTEM": "1"})
+IDENT = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t",
+         "GIT_COMMITTER_EMAIL": "t@t"}
+
+
+def git(*args, cwd=None, check=True, input_text=None, env=None):
+    r = subprocess.run([GIT, *args], cwd=cwd, capture_output=True, text=True, input=input_text,
+                       env={**os.environ, "GIT_CONFIG_NOSYSTEM": "1", **(env or {})})
     if check and r.returncode != 0:
         raise AssertionError(f"git {args}: {r.stderr}")
     return r.stdout.strip()
@@ -183,6 +187,94 @@ class ShareTests(unittest.TestCase):
         self.assertEqual(git("for-each-ref", "refs/heads", cwd=clone), heads)
         self.assertEqual(git("symbolic-ref", "HEAD", cwd=clone), head)
         self.assertEqual(git("status", "--porcelain", cwd=clone), "?? team/")
+
+    def test_share_scrubs_paths_and_secrets(self):
+        p = self.people["linus"]
+        now = int(time.time() * 1000)
+        tok = "ghp_" + "A1b2C3d4E5" * 4
+        q = f"Read /home/SECRET/dir/notes.txt and ~/SECRET/x.md with {tok}, ok?"
+        member = dict(team(p["clone"], now)["members"][0], task=f"fix the putt/drive split in ./SECRET/a.py key={tok}")
+        self.write_status("linus", team(
+            p["clone"], now, feature="Use https://user:SECRET-pw@example.com/x then ../SECRET/y.js",
+            needs_you={"member": "dev", "question": q}, members=[member],
+            checks={"lint " + "deadbeef" * 5: "failed"}))
+        self.share("linus")
+        t = self.shared("linus")["teams"][0]
+        blob = json.dumps(t)
+        self.assertNotIn("SECRET", blob)
+        self.assertNotIn(tok, blob)
+        self.assertNotIn("deadbeef" * 5, blob)
+        self.assertIn("notes.txt", t["needs_you"]["question"])
+        self.assertIn("x.md", t["needs_you"]["question"])
+        self.assertIn("[redacted]", t["needs_you"]["question"])
+        self.assertIn("fix the putt/drive split", t["members"][0]["task"])
+        self.assertIn("a.py", t["members"][0]["task"])
+        self.assertIn("[redacted]", t["members"][0]["task"])
+        self.assertIn("https://example.com/x", t["feature"])
+        # Remote files are scrubbed too, even if the other side did not.
+        raw = {"version": 1, "generated": now, "history": [], "teams": [
+            {"project": "disc", "feature": "see /home/SECRET/f.txt", "members": [
+                {"id": "a", "name": "A", "status": "working", "task": "use " + tok}]}]}
+        k = self.people["kris"]["clone"]
+        blob_sha = git("hash-object", "-w", "--stdin", cwd=k, input_text=json.dumps(raw))
+        tree = git("mktree", cwd=k, input_text=f"100644 blob {blob_sha}\tstatus.json\n")
+        commit = git("commit-tree", tree, "-m", "x", cwd=k, env=IDENT)
+        git("push", "-q", "origin", f"{commit}:refs/team-status/evil", cwd=k)
+        self.share("linus")
+        got = json.dumps(self.remote_file("linus", "disc--evil.json"))
+        self.assertNotIn("SECRET", got)
+        self.assertNotIn(tok, got)
+        self.assertIn("f.txt", got)
+
+    def test_share_fetch_leaves_no_fetch_head(self):
+        self.share("linus")
+        self.share("kris")
+        self.assertFalse(os.path.exists(os.path.join(self.people["kris"]["clone"], ".git", "FETCH_HEAD")))
+
+    def test_share_deletes_ref_once_after_opt_out(self):
+        self.share("linus")
+        self.assertTrue(self.ref("linus"))
+        with open(os.path.join(self.people["linus"]["clone"], "team", "team.toml"), "w") as f:
+            f.write(TOML % "false")
+        self.share("linus")
+        self.assertEqual(self.ref("linus"), "")
+        self.assertEqual(self.pushes("linus"), 2)
+        self.share("linus")
+        self.assertEqual(self.pushes("linus"), 2)  # not repeated
+
+    def test_share_deletes_ref_when_team_ends(self):
+        p = self.people["linus"]
+        self.share("linus")
+        now = int(time.time() * 1000)
+        self.write_status("linus", team(p["clone"], now, ended=now))
+        self.share("linus")
+        self.assertEqual(self.ref("linus"), "")
+
+    def test_share_login_change_deletes_old_ref(self):
+        p = self.people["linus"]
+        self.share("linus")
+        with open(os.path.join(p["state"], "login"), "w") as f:
+            f.write("linus2\n")
+        self.share("linus")
+        self.assertEqual(self.ref("linus"), "")
+        self.assertTrue(self.ref("linus2"))
+
+    def test_share_never_walks_up_to_parent_repo(self):
+        p = self.people["linus"]
+        with open(os.path.join(p["clone"], "team", "team.toml"), "w") as f:
+            f.write((TOML % "true").replace('repos = ["."]', 'repos = ["team"]'))
+        self.share("linus")
+        self.assertEqual(git("--git-dir", self.origin, "for-each-ref", "refs/team-status"), "")
+        self.assertTrue(self.error("linus").strip())
+
+    def test_share_rejects_bad_logins(self):
+        for bad in ("a..b", "linus.lock"):
+            p = self.people["linus"]
+            with open(os.path.join(p["bin"], "gh"), "w") as f:
+                f.write("#!/bin/sh\necho %s\n" % bad)
+            self.share("linus")
+            self.assertEqual(git("--git-dir", self.origin, "for-each-ref", "refs/team-status"), "")
+            self.assertTrue(self.error("linus").strip())
 
     def test_share_skips_teams_without_opt_in(self):
         for value in ("false", '"true"'):
