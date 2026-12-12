@@ -1,7 +1,8 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { theme } from "herdr";
-import { GAP, buildView } from "./model.js";
+import * as fs from "fs/promises";
+import { theme, home, readTextFile, watchFolder, window, checking, spaces, panes, focused } from "herdr";
+import { GAP, buildView, parseStatus, hereFolders } from "./model.js";
 
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
@@ -35,6 +36,62 @@ export default class Team extends View {
     this.sel = this.fx && typeof this.fx.sel === "string" ? this.fx.sel : null;
     this.width = this.fx && typeof this.fx.width === "number" ? this.fx.width : 0;
     this.height = 0;
+    this.status = null;
+    this.remote = [];
+    this.clock = null; // the one 1 s timer handle, only while a member is working
+    if (this.fx || checking()) return;
+    this.reload(cx);
+    // Watch the state folder (never created); the 10 s timer covers a missed
+    // change and a missing folder.
+    cx.spawn(async (cx) => {
+      for (;;) {
+        try { await watchFolder(this.stateDir()); } catch { break; }
+        this.reload(cx);
+      }
+    });
+    cx.timer.every(10000, (cx) => { if (window()?.visible !== false) this.reload(cx); });
+  }
+
+  stateDir() { return `${home()}/.local/state/herdr-teams`; }
+
+  reload(cx) {
+    cx.spawn(async (cx) => {
+      try {
+        const dir = this.stateDir();
+        let text = null;
+        try { text = await readTextFile(`${dir}/status.json`); } catch { text = null; }
+        const status = parseStatus(text, this.status);
+        let names = [];
+        try { names = (await fs.readdir(`${dir}/remote`)).filter((n) => n.endsWith(".json")).sort(); } catch { names = []; }
+        const old = new Map(this.remote.map((r) => [r.name, r]));
+        const remote = [];
+        for (const n of names) {
+          let t = null;
+          try { t = await readTextFile(`${dir}/remote/${n}`); } catch { t = null; }
+          const prev = old.get(n);
+          const v = parseStatus(t, prev ? prev.data : null);
+          if (v && typeof v.login === "string" && v.status) remote.push({ name: n, data: v, login: v.login, status: v.status });
+        }
+        const sig = JSON.stringify([status, remote.map((r) => r.data)]);
+        if (sig !== this.sig) {
+          this.sig = sig;
+          this.status = status;
+          this.remote = remote;
+        }
+        cx.notify(); // the "3m" labels move with the clock even when nothing changed
+      } catch { /* keep what we have */ }
+    });
+  }
+
+  // Run the 1 s clock timer only while some member is working.
+  syncClock(cx, view) {
+    const working = view.columns.some((c) => c.rows.some((r) => r.state === "working"));
+    if (working && !this.clock) {
+      this.clock = cx.timer.every(1000, (cx) => { if (window()?.visible !== false) cx.notify(); });
+    } else if (!working && this.clock) {
+      this.clock.cancel();
+      this.clock = null;
+    }
   }
 
   root() {
@@ -48,10 +105,17 @@ export default class Team extends View {
 
   render(cx) {
     const t = theme();
-    if (!this.fx) return this.root().child(div().text_color(t.dim).child("No teams running"));
     const fx = this.fx;
-    const here = { folders: Array.isArray(fx.here) ? fx.here : [] };
-    const view = buildView(fx.status, fx.remote, here, fx.now, this.width);
+    let view;
+    if (fx) {
+      const here = { folders: Array.isArray(fx.here) ? fx.here : [] };
+      view = buildView(fx.status, fx.remote, here, fx.now, this.width);
+    } else {
+      let folders = [];
+      try { folders = hereFolders(spaces(), panes(), focused()); } catch { folders = []; }
+      view = buildView(this.status, this.remote, { folders }, Date.now(), this.width);
+      if (!checking()) this.syncClock(cx, view);
+    }
     if (view.empty) return this.root().child(div().text_color(t.dim).child("No teams running"));
     const strip = h_flex().id("team-cols").flex_1().min_h(0).w_full().items_start().gap(GAP)
       .overflow_x_scrollbar()

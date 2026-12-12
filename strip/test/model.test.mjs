@@ -160,3 +160,33 @@ test("bad status inputs", () => {
   assert.equal(m.buildView(fx("empty"), [], none, NOW, 900).empty, true);
   assert.throws(() => JSON.parse(readFileSync(new URL("../fixtures/half.json", import.meta.url), "utf8")));
 });
+
+test("half-written status keeps last good", () => {
+  const good = { version: 1, teams: [] };
+  assert.equal(m.parseStatus('{"version":1,"teams":[', good), good);
+  assert.equal(m.parseStatus("", good), good);
+  assert.equal(m.parseStatus("[1]", good), good);
+  assert.equal(m.parseStatus("null", good), good);
+  assert.deepEqual(m.parseStatus('{"version":2,"teams":[]}', good), { version: 2, teams: [] });
+  assert.equal(m.parseStatus(null, good), null);
+  assert.equal(m.parseStatus("{bad", null), null);
+});
+
+test("here folders", () => {
+  const spaces = [
+    { id: "s1", active: false, tabs: [{ id: "t1" }, { id: "t2" }] },
+    { id: "s2", active: true, tabs: [{ id: "t3" }] },
+  ];
+  const panes = [
+    { pane: "p1", terminal: "a", tab: "t1", cwd: "/r/one" },
+    { pane: "p2", terminal: "b", tab: "t3", cwd: "/r/two" },
+    { pane: "p3", terminal: "c", tab: "t3", cwd: "/r/two/sub" },
+    { pane: "p4", terminal: null, mod: "x", tab: "t3", cwd: null },
+    { pane: "p5", terminal: "d", tab: "t3", cwd: "/r/two" },
+  ];
+  assert.deepEqual(m.hereFolders(spaces, panes, { space: "s1", tab: "t1" }), ["/r/one"]);
+  assert.deepEqual(m.hereFolders(spaces, panes, null), ["/r/two", "/r/two/sub"]);
+  assert.deepEqual(m.hereFolders([], [], null), []);
+  assert.deepEqual(m.hereFolders(null, null, null), []);
+  assert.deepEqual(m.hereFolders(spaces, panes, { space: "zz" }), []);
+});
