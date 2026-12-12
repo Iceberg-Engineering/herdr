@@ -69,7 +69,9 @@ class RenderTests(unittest.TestCase):
         self.assertIn("(developer)", out)
         self.assertNotIn("Quinn", out)  # idle members are hidden
         self.assertEqual(len(re.findall(r'phase-seg-\d"', out)), 4, out)
-        self.assertIn('"col-s0"', out)
+        line = next(l for l in out.splitlines() if '"col-s0"' in l)
+        for name in ("blocked", "ansi1"):
+            self.assertNotIn(theme_value(name), line)
 
     def test_render_needs_you_amber(self):
         amber = theme_value("blocked")
@@ -101,6 +103,27 @@ class RenderTests(unittest.TestCase):
         self.assertIn('"col-kim:r1"', out)
         self.assertIn(".w[Number(120.0)]", out)
         self.assertNotIn("Ada", out)  # narrow columns show no member rows
+
+    def test_render_caps_rows(self):
+        members = [{"id": "m%d" % i, "name": "Mem%d" % i, "status": "working", "task": "t"}
+                   for i in range(6)]
+        code, out = spec("one-team.json", {"status": {"teams": [{
+            "session_id": "c1", "project": "cap", "repo": "/home/linus/dev/herdr",
+            "phase": "building", "members": members}]}})
+        self.assertEqual(code, 0, out)
+        self.assertEqual(len(re.findall(r'text "Mem\d \(', out)), 0)  # no role -> no parens
+        self.assertEqual(len(re.findall(r'text "Mem\d"', out)), 3, out)
+        self.assertIn('text "+3 more"', out)
+
+    def test_render_needs_member_listed_last_visible(self):
+        members = [{"id": "m%d" % i, "name": "Mem%d" % i, "status": "working"} for i in range(5)]
+        members.append({"id": "late", "name": "Late", "status": "waiting"})
+        code, out = spec("one-team.json", {"status": {"teams": [{
+            "session_id": "n1", "project": "nd", "phase": "building",
+            "needs_you": {"member": "late", "question": "ok?"}, "members": members}]}})
+        self.assertEqual(code, 0, out)
+        self.assertIn('text "Late"', out)
+        self.assertIn('text "+3 more"', out)
 
     def test_render_empty(self):
         code, out = spec("empty.json")

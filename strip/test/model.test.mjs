@@ -64,7 +64,7 @@ test("failed and amber", () => {
   f.teams[0].members[1].status = "failed";
   const c2 = m.buildView(f, [], none, NOW, 900).columns[0];
   assert.equal(c2.failed, true);
-  assert.equal(c2.rows[1].state, "failed");
+  assert.equal(c2.rows.find((r) => r.name === "Dana").state, "failed");
 });
 
 test("remote marked and stale dropped", () => {
@@ -122,6 +122,15 @@ test("a failing check alone sets failed", () => {
   assert.equal(c.failed, true);
 });
 
+test("rows ordered needs, failed, waiting, working", () => {
+  const s = fx("one-team");
+  const mk = (id, status) => ({ id, name: id, status, started: null, tokens: 0 });
+  s.teams[0].members = [mk("w1", "working"), mk("wa", "waiting"), mk("f", "failed"), mk("w2", "working"), mk("n", "waiting")];
+  s.teams[0].needs_you = { member: "n", question: "?" };
+  const c = m.buildView(s, [], none, NOW, 900).columns[0];
+  assert.deepEqual(c.rows.map((r) => r.name), ["n", "f", "wa", "w1", "w2"]);
+});
+
 test("done member hidden", () => {
   const s = fx("one-team");
   s.teams[0].members[1].status = "done";
@@ -138,7 +147,7 @@ test("null tokens and runner", () => {
   const c = m.buildView(fx("copilot"), [], none, NOW, 900).columns[0];
   assert.equal(c.tokens, "–");
   assert.ok(c.rows.every((r) => r.tokens === "–"));
-  assert.equal(c.rows[1].text, "Awaiting review");
+  assert.ok(c.rows.some((r) => r.text === "Awaiting review"));
 });
 
 test("bad status inputs", () => {

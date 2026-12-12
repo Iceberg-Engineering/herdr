@@ -11,6 +11,21 @@ export function pxFromSize(size) {
   return isObj(size) && typeof size.width === "number" ? size.width : 0;
 }
 
+// Line slots for member rows in a block of height h (logical px). Header,
+// phase bar and feature line take ~50 px; a row ~16 px. Unknown height
+// (check, before the first layout) assumes the 104 px block: 4 slots.
+// Estimate until the Task 8 screenshot.
+export function rowSlots(h) {
+  return typeof h === "number" && h > 0 ? Math.max(2, Math.floor((h - 50) / 16)) : 4;
+}
+
+// Rows that fit plus how many are hidden; the "+N more" line takes a slot.
+export function fitRows(rows, slots) {
+  if (rows.length <= slots) return { shown: rows, more: 0 };
+  const n = Math.max(1, slots - 1);
+  return { shown: rows.slice(0, n), more: rows.length - n };
+}
+
 const CHECK_MARK = { true: "✓", false: "✗", null: "·" };
 
 export default class Team extends View {
@@ -19,13 +34,15 @@ export default class Team extends View {
     this.fx = isObj(props) && isObj(props.status) ? props : null;
     this.sel = this.fx && typeof this.fx.sel === "string" ? this.fx.sel : null;
     this.width = this.fx && typeof this.fx.width === "number" ? this.fx.width : 0;
+    this.height = 0;
   }
 
   root() {
     return v_flex().id("team-root").size_full().min_w(0).p(6)
       .on_size_change((size, cx) => {
         const w = pxFromSize(size);
-        if (w !== this.width) { this.width = w; cx.notify(); }
+        const h = isObj(size) && typeof size.height === "number" ? size.height : 0;
+        if (w !== this.width || h !== this.height) { this.width = w; this.height = h; cx.notify(); }
       });
   }
 
@@ -51,7 +68,11 @@ export default class Team extends View {
       .on_click((_e, cx) => { this.sel = this.sel === c.key ? null : c.key; cx.notify(); })
       .child(this.header(c, t))
       .child(this.featureLine(c, t));
-    if (c.wide) col.children(c.rows.map((r) => this.row(r, t)));
+    if (c.wide) {
+      const { shown, more } = fitRows(c.rows, rowSlots(this.height));
+      col.children(shown.map((r) => this.row(r, t)));
+      if (more > 0) col.child(div().text_size(11).text_color(t.dim).child("+" + more + " more"));
+    }
     return col;
   }
 
