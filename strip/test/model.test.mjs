@@ -337,6 +337,18 @@ test("sharesStatus is true only for a literal true", () => {
   assert.equal(m.sharesStatus(undefined), false);
 });
 
+test("shouldShare gates the share helper", () => {
+  const known = JSON.stringify({ repos: { "/r": { project: "p", seen: 1 } }, pushed: {} });
+  assert.equal(m.shouldShare(0, known, [false]), true); // opted out but a known repo
+  assert.equal(m.shouldShare(0, JSON.stringify({ pushed: { "/r": { login: "me", retire: [] } } }), []), true);
+  assert.equal(m.shouldShare(0, JSON.stringify({ pushed: { "/r": { retire: ["me"] } } }), []), true);
+  assert.equal(m.shouldShare(0, undefined, [false]), false);
+  assert.equal(m.shouldShare(0, "not json", []), false);
+  assert.equal(m.shouldShare(0, JSON.stringify({ repos: {}, pushed: {} }), [false]), false);
+  assert.equal(m.shouldShare(2, undefined, []), true);
+  assert.equal(m.shouldShare(0, undefined, [false, true]), true);
+});
+
 test("shareNote: first line of a non-empty error, else null", () => {
   assert.equal(m.shareNote("disc: git push: denied\n"), "disc: git push: denied");
   assert.equal(m.shareNote(""), null);

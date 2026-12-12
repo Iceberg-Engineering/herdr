@@ -53,7 +53,7 @@ Start a team:
 
 ## State
 
-The hooks record team activity under `$XDG_STATE_HOME/herdr-teams`, or `~/.local/state/herdr-teams` when that is unset. `status.json` there is the snapshot for the Herdr strip. Delete the directory to reset.
+The hooks record team activity under `$XDG_STATE_HOME/herdr-teams`, or `~/.local/state/herdr-teams` when that is unset. `status.json` there is the snapshot for the Herdr strip. Delete the directory to reset. The Herdr strip reads only the default `~/.local/state/herdr-teams` and does not follow `$XDG_STATE_HOME`; to use the strip, keep the default location.
 
 Tokens count input, cache writes and output, not cache reads. Claude Code tokens are read from the session transcripts. Copilot CLI tokens are read from Copilot's session log, `~/.copilot/session-state/<session>/events.jsonl` (`$COPILOT_HOME` instead of `~/.copilot` when set): Börje gets the main agent's usage, each member the usage of its sub-agent runs.
 
@@ -79,7 +79,7 @@ Off by default. To show teammates' columns (and let them see yours), set this in
 share_status = true
 ```
 
-Status is pushed to the hidden ref `refs/team-status/<login>` on the repo's `origin` and the others' refs are fetched, about every 30 seconds while Herdr runs. It never touches your branches, working tree or index. Your status is shared only while Herdr is running with the strip; set `share_status` back to `false` (or end the team) and your ref is deleted.
+Status is pushed to the hidden ref `refs/team-status/<login>` on the repo's `origin` and the others' refs are fetched, about every 30 seconds while Herdr runs. It never touches your branches, working tree or index. The shared status is readable by everyone who can read the repo, so use sharing only in private repos. Your status is shared only while Herdr is running with the strip; set `share_status` back to `false` (or end the team) and your ref is deleted the next time Herdr runs with the strip. The others' fetched copies appear as `refs/remotes/team-status/*` in your clone (visible in `git branch -r`).
 
 Shared per team: `project`, `feature`, `phase`, `parts` (total, done), `checks`, `needs_you` (member, question), `finish`, `tokens`, `started`, `last_event`, `started_by`, and `members` with `id`, `name`, `role`, `status`, `task`, `started`, `tokens`. Free text is scrubbed first: paths are cut to their file name, and URL credentials and secret-like tokens are replaced. Never shared: repo paths, branch, plan path, session ids, transcript paths, feed lines, models and runners, or anything else in `status.json`.
 

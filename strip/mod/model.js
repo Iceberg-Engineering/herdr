@@ -167,6 +167,24 @@ export function sharesStatus(text) {
   return typeof text === "string" && /^[ \t]*share_status[ \t]*=[ \t]*true[ \t]*(#.*)?$/m.test(text);
 }
 
+// Whether the share helper should run: others' status files exist, a local team
+// opted in, or share-state.json records a repo or a pushed login (so an opt-out
+// still gets to delete our ref).
+export function shouldShare(remoteCount, shareStateText, tomlFlags) {
+  if (remoteCount > 0) return true;
+  if (Array.isArray(tomlFlags) && tomlFlags.some((f) => f === true)) return true;
+  let st = null;
+  try { st = JSON.parse(shareStateText); } catch { return false; }
+  if (st === null || typeof st !== "object" || Array.isArray(st)) return false;
+  const has = (v) => v !== null && typeof v === "object" && !Array.isArray(v) && Object.keys(v).length > 0;
+  if (has(st.repos)) return true;
+  if (has(st.pushed)) {
+    return Object.values(st.pushed).some((p) => p !== null && typeof p === "object"
+      && (typeof p.login === "string" && p.login !== "" || Array.isArray(p.retire) && p.retire.length > 0));
+  }
+  return false;
+}
+
 // The "sharing paused" note's tooltip from share-error.txt, else null.
 export function shareNote(text) {
   if (typeof text !== "string") return null;

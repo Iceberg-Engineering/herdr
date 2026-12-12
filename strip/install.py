@@ -61,7 +61,7 @@ def build_layout(main, version):
 def mod_files():
     """Regular source files of the mod; no directories, dotfiles or __pycache__."""
     return sorted(n for n in os.listdir(MOD_SRC)
-                  if not n.startswith(".") and n.endswith(MOD_EXT)
+                  if not n.startswith(".") and n.endswith(MOD_EXT) and n != "jsconfig.json"
                   and os.path.isfile(os.path.join(MOD_SRC, n))
                   and not os.path.islink(os.path.join(MOD_SRC, n)))
 
