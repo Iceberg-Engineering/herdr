@@ -3,7 +3,7 @@ import { v_flex, h_flex } from "gpui-base";
 import * as fs from "fs/promises";
 import { theme, home, readTextFile, watchFolder, window, checking, spaces, panes, focused, exec } from "herdr";
 import { GAP, buildView, parseStatus, hereFolders, buildDetail, findTeam, parseWorktrees, resolveUnder, parseFeed,
-  sharesStatus, shareNote } from "./model.js";
+  sharesStatus, shareNote, shouldShare } from "./model.js";
 
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
@@ -56,6 +56,7 @@ export default class Team extends View {
     // Text of the share helper's last problem; non-empty shows "sharing paused".
     this.shareError = this.fx && typeof this.fx.shareError === "string" ? this.fx.shareError : null;
     this.sharing = false; // a share run is in flight
+    this.polling = false; // a feed poll is in flight
     this.h = cx.focus_handle();
     if (this.fx || checking()) return;
     this.reload(cx);
@@ -140,14 +141,15 @@ export default class Team extends View {
     this.sharing = true;
     cx.spawn(async (cx) => {
       try {
-        let on = this.remote.length > 0;
         const teams = isObj(this.status) && Array.isArray(this.status.teams) ? this.status.teams : [];
         const repos = [...new Set(teams.map((t) => isObj(t) && typeof t.repo === "string" ? t.repo : "").filter((r) => r))];
+        const flags = [];
         for (const repo of repos) {
-          if (on) break;
-          try { on = sharesStatus(await readTextFile(`${repo}/team/team.toml`)); } catch { /* no team file */ }
+          try { flags.push(sharesStatus(await readTextFile(`${repo}/team/team.toml`))); } catch { /* no team file */ }
         }
-        if (!on) return;
+        let shareState;
+        try { shareState = await readTextFile(`${home()}/.local/state/herdr-teams/share-state.json`); } catch { /* none yet */ }
+        if (!shouldShare(this.remote.length, shareState, flags)) return;
         const helper = `${home()}/.config/herdr-app/mods/team/helper.py`;
         await exec("python3", ["-I", helper, "share"], { timeout: 20000 });
         this.reload(cx);
@@ -165,7 +167,7 @@ export default class Team extends View {
     cx.notify();
   }
 
-  close(cx) {
+  closeDetail(cx) {
     this.sel = null;
     this.worktrees = null;
     this.wtSeq++;
@@ -177,7 +179,7 @@ export default class Team extends View {
   // Esc and the back buttons go one level up: feed -> detail -> strip.
   back(cx) {
     if (this.feed) this.closeFeed(cx);
-    else if (this.sel !== null) this.close(cx);
+    else if (this.sel !== null) this.closeDetail(cx);
   }
 
   openFeed(m, cx) {
@@ -196,7 +198,8 @@ export default class Team extends View {
 
   pollFeed(cx) {
     const f = this.feed;
-    if (!f || !f.path) return;
+    if (!f || !f.path || this.polling) return;
+    this.polling = true;
     const seq = ++this.feedSeq;
     cx.spawn(async (cx) => {
       let rows = "error";
@@ -205,7 +208,7 @@ export default class Team extends View {
         const r = await exec("python3", ["-I", helper, "feed", f.path, "--lines", "40"], { timeout: 5000 });
         const parsed = r && r.code === 0 ? parseFeed(r.stdout) : null;
         if (parsed) rows = parsed;
-      } catch { /* shown as an error line */ }
+      } catch { /* shown as an error line */ } finally { this.polling = false; }
       if (seq !== this.feedSeq || this.feed !== f) return; // closed or a newer poll
       // A failed poll keeps the rows already shown.
       if (rows === "error" && Array.isArray(f.rows)) return;
@@ -342,7 +345,7 @@ export default class Team extends View {
   detail(c, d, t) {
     const back = div().id("back").flex_none().px(6).py(1).rounded(3).border(1).border_color(t.border)
       .text_size(11).text_color(t.foreground).cursor_pointer().hover((s) => s.bg(t.hover))
-      .on_click((_e, cx) => this.close(cx))
+      .on_click((_e, cx) => this.closeDetail(cx))
       .child("← all projects");
     const h = d.header;
     const top = h_flex().gap(8).min_w(0).items_center()

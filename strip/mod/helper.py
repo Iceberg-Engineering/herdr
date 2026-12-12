@@ -331,7 +331,13 @@ def get_login(run: Runner, state: str, repo: str | None) -> str | None:
     except ShareError:
         email = ""
     local = email.split("@", 1)[0]
-    return local if valid_login(local) else None
+    if valid_login(local):
+        try:
+            write_atomic(path, local + "\n")
+        except OSError:
+            pass
+        return local
+    return None
 
 
 def valid_login(s: str) -> bool:

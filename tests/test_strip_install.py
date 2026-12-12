@@ -58,6 +58,9 @@ class InstallTests(unittest.TestCase):
         for name in os.listdir(MOD):
             if not name.endswith((".js", ".json", ".py", ".svg", ".png")):
                 continue
+            if name == "jsconfig.json":
+                self.assertFalse(os.path.exists(os.path.join(self.herdr, "mods", "team", name)))
+                continue
             self.assertTrue(os.path.exists(os.path.join(self.herdr, "mods", "team", name)))
         with open(os.path.join(self.herdr, "mods", "team", "mod.json")) as f:
             self.assertEqual(json.load(f), {"place": "none", "title": "Team"})
@@ -71,7 +74,7 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(inst["installed_by"], "herdr-teams")
         self.assertEqual(inst["layout"], "team")
         self.assertEqual(inst["files"], sorted(n for n in os.listdir(MOD)
-                                               if n.endswith((".js", ".json", ".py", ".svg", ".png"))))
+                                               if n != "jsconfig.json" and n.endswith((".js", ".json", ".py", ".svg", ".png"))))
         self.assertEqual(team["cloned_from"]["name"], "main")
         kids = [c["id"] for c in find(team, "work")["children"]]
         i = kids.index("tabs")

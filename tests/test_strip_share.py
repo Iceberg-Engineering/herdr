@@ -423,6 +423,13 @@ class ShareTests(unittest.TestCase):
         self.share("kristofer")
         self.assertTrue(self.ref("kristofer.x"))
 
+    def test_email_login_cached(self):
+        p = self.add_person("kristofer", gh=False)
+        git("config", "user.email", "kristofer.x@example.com", cwd=p["clone"])
+        self.share("kristofer")
+        with open(os.path.join(p["state"], "login")) as f:
+            self.assertEqual(f.read().strip(), "kristofer.x")
+
     def test_no_login_writes_error(self):
         self.add_person("anon", gh=False)
         self.share("anon")
