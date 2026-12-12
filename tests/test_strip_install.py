@@ -63,7 +63,12 @@ class InstallTests(unittest.TestCase):
             team = json.load(f)
         with open(self.main) as f:
             main = json.load(f)
-        self.assertEqual(team["installed_by"], "herdr-teams")
+        self.assertNotIn("installed_by", team)
+        with open(os.path.join(self.herdr, "mods", "team", "install.json")) as f:
+            inst = json.load(f)
+        self.assertEqual(inst["installed_by"], "herdr-teams")
+        self.assertEqual(inst["layout"], "team")
+        self.assertEqual(inst["files"], sorted(os.listdir(MOD)))
         self.assertEqual(team["cloned_from"]["name"], "main")
         kids = [c["id"] for c in find(team, "work")["children"]]
         i = kids.index("tabs")
@@ -72,8 +77,7 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(block, {"id": "team", "type": "block", "size": {"px": 104},
                                  "min": 60, "max": 420, "content": {"mod": "team"}})
         # otherwise identical to main
-        for k in ("installed_by", "cloned_from"):
-            team.pop(k)
+        team.pop("cloned_from")
         find(team, "work")["children"].pop(i + 1)
         main.pop("cloned_from", None)
         self.assertEqual(team, main)
@@ -90,6 +94,80 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(r.returncode, 1)
         self.assertTrue(r.stderr or r.stdout)
         self.assertEqual(self.snapshot(), before)
+
+    def test_refuses_marker_present_but_block_missing(self):
+        self.assertEqual(run("--herdr", self.herdr).returncode, 0)
+        with open(self.main) as f:
+            plain = f.read()
+        with open(self.team, "w") as f:
+            f.write(plain)
+        before = self.snapshot()
+        r = run("--herdr", self.herdr)
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(self.snapshot(), before)
+
+    def test_tilde_path_expanded(self):
+        home = os.path.join(self.tmp, "home")
+        os.makedirs(os.path.join(home, ".cfg", "layouts"))
+        shutil.copy(FIXTURE, os.path.join(home, ".cfg", "layouts", "main.json"))
+        env = dict(os.environ, HOME=home)
+        r = subprocess.run([sys.executable, INSTALL, "--herdr", "~/.cfg"],
+                           capture_output=True, text=True, env=env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(os.path.exists(os.path.join(home, ".cfg", "layouts", "team.json")))
+        self.assertFalse(os.path.exists("~"))
+
+    def test_refuses_symlinked_layout(self):
+        other = os.path.join(self.tmp, "other.json")
+        with open(other, "w") as f:
+            f.write("{}")
+        os.symlink(other, self.team)
+        r = run("--herdr", self.herdr)
+        self.assertEqual(r.returncode, 1)
+        with open(other) as f:
+            self.assertEqual(f.read(), "{}")
+        self.assertFalse(os.path.exists(os.path.join(self.herdr, "mods")))
+
+    def test_refuses_symlinked_mod_dir(self):
+        other = os.path.join(self.tmp, "elsewhere")
+        os.makedirs(other)
+        os.makedirs(os.path.join(self.herdr, "mods"))
+        os.symlink(other, os.path.join(self.herdr, "mods", "team"))
+        r = run("--herdr", self.herdr)
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(os.listdir(other), [])
+        self.assertFalse(os.path.exists(self.team))
+
+    def test_stale_files_removed_foreign_kept(self):
+        self.assertEqual(run("--herdr", self.herdr).returncode, 0)
+        d = os.path.join(self.herdr, "mods", "team")
+        for n in ("old.js", "gpui-kit.d.ts", "jsconfig.json"):
+            with open(os.path.join(d, n), "w") as f:
+                f.write("x")
+        ip = os.path.join(d, "install.json")
+        with open(ip) as f:
+            inst = json.load(f)
+        inst["files"].append("old.js")
+        with open(ip, "w") as f:
+            json.dump(inst, f)
+        self.assertEqual(run("--herdr", self.herdr).returncode, 0)
+        self.assertFalse(os.path.exists(os.path.join(d, "old.js")))
+        self.assertTrue(os.path.exists(os.path.join(d, "gpui-kit.d.ts")))
+        self.assertTrue(os.path.exists(os.path.join(d, "jsconfig.json")))
+        with open(ip) as f:
+            self.assertNotIn("old.js", json.load(f)["files"])
+
+    def test_missing_version_leaves_cloned_from_out(self):
+        empty = os.path.join(self.tmp, "emptybin")
+        os.makedirs(empty)
+        r = subprocess.run([sys.executable, INSTALL, "--herdr", self.herdr],
+                           capture_output=True, text=True, env=dict(os.environ, PATH=empty))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("warning", r.stderr)
+        with open(self.team) as f:
+            team = json.load(f)
+        self.assertNotIn("cloned_from", team)
+        self.assertNotIn("unknown", json.dumps(team["cloned_from"]) if "cloned_from" in team else "")
 
     def test_refuses_unknown_main_structure(self):
         with open(self.main, "w") as f:
