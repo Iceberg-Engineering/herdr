@@ -1,8 +1,8 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import * as fs from "fs/promises";
-import { theme, home, readTextFile, watchFolder, window, checking, spaces, panes, focused } from "herdr";
-import { GAP, buildView, parseStatus, hereFolders } from "./model.js";
+import { theme, home, readTextFile, watchFolder, window, checking, spaces, panes, focused, exec } from "herdr";
+import { GAP, buildView, parseStatus, hereFolders, buildDetail, findTeam, parseWorktrees } from "./model.js";
 
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
@@ -40,6 +40,9 @@ export default class Team extends View {
     this.remote = [];
     this.seq = 0;
     this.watching = false;
+    this.worktrees = null; // { key, paths } for the open detail, local teams only
+    this.wtSeq = 0;
+    this.h = cx.focus_handle();
     if (this.fx || checking()) return;
     this.reload(cx);
     this.watch(cx);
@@ -107,8 +110,49 @@ export default class Team extends View {
     });
   }
 
+  live() { return !this.fx && !checking(); }
+
+  open(c, cx) {
+    this.sel = c.key;
+    this.worktrees = null;
+    this.h.focus();
+    if (!c.owner && c.repo && this.live()) this.loadWorktrees(c.key, c.repo, cx);
+    cx.notify();
+  }
+
+  close(cx) {
+    this.sel = null;
+    this.worktrees = null;
+    this.wtSeq++;
+    cx.notify();
+  }
+
+  loadWorktrees(key, repo, cx) {
+    const seq = ++this.wtSeq;
+    cx.spawn(async (cx) => {
+      let paths = [];
+      try {
+        const r = await exec("git", ["worktree", "list", "--porcelain"], { cwd: repo, timeout: 5000 });
+        if (r && r.code === 0) paths = parseWorktrees(r.stdout, repo);
+      } catch { paths = []; }
+      if (seq !== this.wtSeq || this.sel !== key) return;
+      this.worktrees = { key, paths };
+      cx.notify();
+    });
+  }
+
+  openPlan(repo, plan, cx) {
+    if (!this.live() || !repo || !plan) return;
+    const abs = plan.startsWith("/") ? plan : repo.replace(/\/+$/, "") + "/" + plan;
+    cx.spawn(async () => {
+      try { await exec("xdg-open", [abs], { timeout: 5000 }); } catch { /* nothing to show */ }
+    });
+  }
+
   root() {
     return v_flex().id("team-root").size_full().min_w(0).p(6)
+      .track_focus(this.h)
+      .on_key_down((e, cx) => { if (e && e.key === "escape" && this.sel !== null) this.close(cx); })
       .on_size_change((size, cx) => {
         const w = pxFromSize(size);
         const h = isObj(size) && typeof size.height === "number" ? size.height : 0;
@@ -126,6 +170,14 @@ export default class Team extends View {
     } else {
       view = this.view();
     }
+    // The detail replaces the strip while its column is still shown.
+    const col = this.sel === null ? null : view.columns.find((c) => c.key === this.sel);
+    const found = col ? findTeam(fx ? fx.status : this.status,
+      fx ? fx.remote : this.remote, col.key) : null;
+    if (found) {
+      const now = fx && typeof fx.now === "number" ? fx.now : Date.now();
+      return this.root().child(this.detail(col, buildDetail(found.team, found.history, now), t));
+    }
     if (view.empty) return this.root().child(div().text_color(t.dim).child("No teams running"));
     const strip = h_flex().id("team-cols").flex_1().min_h(0).w_full().items_start().gap(GAP)
       .overflow_x_scrollbar()
@@ -139,7 +191,7 @@ export default class Team extends View {
       .gap(3).px(6).py(2).border_l(3).border_color(edge).rounded(3)
       .when(this.sel === c.key, (el) => el.bg(t.selected))
       .cursor_pointer().hover((s) => s.bg(t.hover))
-      .on_click((_e, cx) => { this.sel = this.sel === c.key ? null : c.key; cx.notify(); })
+      .on_click((_e, cx) => this.open(c, cx))
       .child(this.header(c, t))
       .child(this.featureLine(c, t));
     if (c.wide) {
@@ -187,5 +239,88 @@ export default class Team extends View {
       .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(r.text))
       .child(div().flex_none().text_color(t.dim).child(r.time))
       .child(div().flex_none().text_color(t.dim).child(r.tokens));
+  }
+
+  // ---- Detail panel ----
+
+  detail(c, d, t) {
+    const back = div().id("back").flex_none().px(6).py(1).rounded(3).border(1).border_color(t.border)
+      .text_size(11).text_color(t.foreground).cursor_pointer().hover((s) => s.bg(t.hover))
+      .on_click((_e, cx) => this.close(cx))
+      .child("← all projects");
+    const h = d.header;
+    const top = h_flex().gap(8).min_w(0).items_center()
+      .child(back)
+      .child(div().flex_none().font_weight(700).text_color(t.foreground)
+        .child(d.project + (c.owner ? " · " + c.owner : "")))
+      .child(div().flex_1().min_w(0).truncate().text_size(11).text_color(t.dim).child(d.feature.name))
+      .child(div().flex_none().text_size(11).text_color(t.dim)
+        .child("started " + h.started + " by " + h.startedBy + " · " + h.time + " · " + h.tokens + " tok"));
+    const body = v_flex().id("detail-body").flex_1().min_h(0).w_full().overflow_y_scrollbar().gap(8).pt(4)
+      .child(this.section("Team (all members)", t).children(d.members.map((m, i) => this.memberRow(m, i, t))))
+      .child(this.featureSection(c, d, t));
+    if (d.recent.length) {
+      body.child(this.section("Recent features", t).children(d.recent.map((r) => h_flex().gap(8).min_w(0).text_size(11)
+        .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(r.feature))
+        .child(div().flex_none().text_color(r.outcome === "stopped" ? t.ansi1 : t.done).child(r.outcome))
+        .child(div().flex_none().text_color(t.dim).child(r.tokens)))));
+    }
+    return v_flex().id("detail-" + c.key).flex_1().min_h(0).w_full().gap(4)
+      .child(top).child(this.phaseLabels(h, t)).child(body);
+  }
+
+  section(title, t) {
+    return v_flex().gap(2).min_w(0)
+      .child(div().text_size(10).font_weight(600).text_color(t.dim).child(title.toUpperCase()));
+  }
+
+  phaseLabels(h, t) {
+    const steps = h.phases.map((p, i) => {
+      const color = h.stopped ? t.ansi1 : p.state === "todo" ? t.border : p.state === "done" && i === 3 ? t.done : t.working;
+      return v_flex().id("detail-phase-" + i).flex_1().gap(1)
+        .child(div().h(3).rounded(2).bg(color))
+        .child(div().text_size(10).text_color(p.state === "now" ? t.foreground : t.dim).child(p.label));
+    });
+    return h_flex().gap(2).w_full().children(steps);
+  }
+
+  memberRow(m, i, t) {
+    const color = m.state === "needs" ? t.blocked : m.state === "failed" ? t.ansi1
+      : m.state === "working" ? t.working : t.dim;
+    const quiet = m.state === "idle" || m.state === "done";
+    return h_flex().id("member-" + i).gap(8).min_w(0).text_size(11)
+      .child(div().flex_none().w(6).h(6).rounded_full().bg(color))
+      .child(div().flex_none().text_color(m.state === "needs" ? t.blocked : quiet ? t.dim : t.foreground).child(m.name))
+      .child(div().flex_none().text_color(t.dim).child(m.role))
+      .child(div().flex_none().text_color(t.dim).child(m.model))
+      .child(div().flex_1().min_w(0).truncate().text_color(m.state === "needs" ? t.blocked : quiet ? t.dim : t.foreground)
+        .child(m.text))
+      .child(div().flex_none().text_color(t.dim).child(m.time))
+      .child(div().flex_none().text_color(t.dim).child(m.tokens));
+  }
+
+  featureSection(c, d, t) {
+    const f = d.feature;
+    const kv = (k, v) => h_flex().gap(8).min_w(0).text_size(11)
+      .child(div().flex_none().w(48).text_color(t.dim).child(k))
+      .child(v);
+    const sec = this.section("This feature", t);
+    const local = !c.owner;
+    if (local && f.plan) {
+      sec.child(kv("plan", div().id("plan-link").flex_1().min_w(0).truncate().text_color(t.accent)
+        .cursor_pointer().hover((s) => s.underline())
+        .on_click((_e, cx) => this.openPlan(d.repo, f.plan, cx))
+        .child(f.plan)));
+    }
+    sec.child(kv("parts", div().text_color(t.foreground).child(f.parts)));
+    const wt = local && this.worktrees && this.worktrees.key === c.key ? this.worktrees.paths : [];
+    sec.child(kv("branch", div().flex_1().min_w(0).truncate().text_color(t.foreground)
+      .child(f.branch + (wt.length ? " (" + wt.length + " worktree" + (wt.length === 1 ? "" : "s") + ")" : ""))));
+    for (const p of wt) sec.child(kv("", div().flex_1().min_w(0).truncate().text_color(t.dim).child(p)));
+    sec.child(kv("finish", div().text_color(t.foreground).child(f.finish)));
+    sec.child(kv("checks", h_flex().gap(6).children(f.checks.length ? f.checks.map((k) => div()
+      .text_color(k.ok === false ? t.ansi1 : k.ok === true ? t.foreground : t.dim)
+      .child(k.name + " " + k.text)) : [div().text_color(t.dim).child("–")])));
+    return sec;
   }
 }
