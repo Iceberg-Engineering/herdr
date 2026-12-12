@@ -252,8 +252,8 @@ test("test_detail_recent_filters_project", () => {
     "junk", null];
   const d = m.buildDetail(s.teams[0], hist, NOW);
   assert.deepEqual(d.recent, [
-    { feature: "Newer", outcome: "stopped", tokens: "90.0k" },
-    { feature: "Old", outcome: "done", tokens: "120.0k" }]);
+    { feature: "Newer", outcome: "stopped", tokens: "90.0k", outputs: [] },
+    { feature: "Old", outcome: "done", tokens: "120.0k", outputs: [] }]);
 });
 
 test("detail bad input", () => {
@@ -396,4 +396,48 @@ test("remote needs-you does not widen and sets waitingOn", () => {
   const l = m.buildView(s, [], none, NOW, 900).columns[0];
   assert.equal(l.wide, true);
   assert.equal(l.waitingOn, null);
+});
+
+const OUT_T = new Date(2027, 0, 15, 9, 5).getTime();
+
+test("detail outputs: newest first, links only to GitHub and claude.ai", () => {
+  const t = {
+    project: "p", outputs: [
+      { kind: "pr", label: "r #7", url: "https://github.com/o/r/pull/7", by: "Börje", t: OUT_T },
+      { kind: "page", label: "Recap", url: "https://claude.ai/artifact/AbC", by: "Ingrid", t: OUT_T },
+      { kind: "commit", label: "1234567 feat: x", url: null, by: "Gunnar", t: OUT_T },
+      { kind: "branch", label: "feat/x", url: "file:///etc/passwd", by: "Gunnar", t: null },
+      { kind: "weird", label: "?", url: "https://github.com/x", by: "x", t: OUT_T },
+      { kind: "pr", label: "", url: "https://github.com/o/r/pull/8" },
+      "junk", null],
+  };
+  const d = m.buildDetail(t, [], NOW);
+  assert.deepEqual(d.outputs, [
+    { kind: "PR", label: "r #7", url: "https://github.com/o/r/pull/7", by: "Börje", time: "09:05" },
+    { kind: "page", label: "Recap", url: "https://claude.ai/artifact/AbC", by: "Ingrid", time: "09:05" },
+    { kind: "commit", label: "1234567 feat: x", url: null, by: "Gunnar", time: "09:05" },
+    { kind: "branch", label: "feat/x", url: null, by: "Gunnar", time: "–" }]);
+  assert.equal(m.safeUrl("https://github.com/o/r/pull/7"), "https://github.com/o/r/pull/7");
+  for (const bad of ["http://github.com/o", "https://github.com.evil.io/x", "https://claude.ai", "javascript:alert(1)",
+    "https://github.com/o r", "https://github.com/o\nx", "-https://github.com/o", 5, null]) {
+    assert.equal(m.safeUrl(bad), null, String(bad));
+  }
+});
+
+test("detail outputs capped, and none for bad input", () => {
+  const outs = Array.from({ length: 50 }, (_, i) => ({ kind: "commit", label: "c" + i, url: null, by: "x", t: i }));
+  assert.equal(m.buildDetail({ outputs: outs }, [], NOW).outputs.length, 30);
+  assert.deepEqual(m.buildDetail({ outputs: "x" }, [], NOW).outputs, []);
+  assert.deepEqual(m.buildDetail(null, null, NOW).outputs, []);
+});
+
+test("recent features keep their PRs and pages", () => {
+  const hist = [{ project: "p", feature: "F", outcome: "merged", tokens: 1, ended: 1, outputs: [
+    { kind: "commit", label: "1234567 x", url: null, by: "a", t: 1 },
+    { kind: "pr", label: "r #9", url: "https://github.com/o/r/pull/9", by: "a", t: 2 },
+    { kind: "page", label: "Deck", url: "https://claude.ai/artifact/Z", by: "a", t: 3 }] }];
+  const d = m.buildDetail({ project: "p" }, hist, NOW);
+  assert.deepEqual(d.recent[0].outputs, [
+    { kind: "PR", label: "r #9", url: "https://github.com/o/r/pull/9" },
+    { kind: "page", label: "Deck", url: "https://claude.ai/artifact/Z" }]);
 });

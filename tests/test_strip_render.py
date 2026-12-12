@@ -71,6 +71,20 @@ class RenderTests(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertIn("No live feed for this member", out)
 
+    def test_render_detail_output(self):
+        code, out = spec("one-team.json", {"sel": "s0"})
+        self.assertEqual(code, 0, out)
+        self.assertIn("OUTPUT", out)
+        self.assertIn("herdr #12", out)
+        self.assertIn("Strip mockup", out)
+        self.assertIn("1a2b3c4 feat: strip lists output", out)
+        self.assertIn("herdr #9", out)  # a recent feature's PR
+        for i in ("output-0", "output-1", "recent-0-out-0"):
+            line = next(l for l in out.splitlines() if '"%s"' % i in l)
+            self.assertIn("on_click", line, i)
+        line = next(l for l in out.splitlines() if '"output-2"' in l)
+        self.assertNotIn("on_click", line)  # a commit has no link
+
     def test_render_one_team(self):
         code, out = spec("one-team.json")
         self.assertEqual(code, 0, out)

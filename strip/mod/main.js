@@ -2,7 +2,7 @@ import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import * as fs from "fs/promises";
 import { theme, home, readTextFile, watchFolder, window, checking, spaces, panes, focused, exec } from "herdr";
-import { GAP, buildView, parseStatus, hereFolders, buildDetail, findTeam, parseWorktrees, resolveUnder, parseFeed,
+import { GAP, buildView, parseStatus, hereFolders, buildDetail, findTeam, parseWorktrees, resolveUnder, parseFeed, safeUrl,
   sharesStatus, shareNote, shouldShare } from "./model.js";
 
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -231,6 +231,14 @@ export default class Team extends View {
     });
   }
 
+  openUrl(url, cx) {
+    const u = safeUrl(url);
+    if (!this.live() || u === null) return;
+    cx.spawn(async () => {
+      try { await exec("xdg-open", [u], { timeout: 5000 }); } catch { /* nothing to show */ }
+    });
+  }
+
   openPlan(repo, plan, cx) {
     const abs = resolveUnder(repo, plan);
     if (!this.live() || abs === null) return;
@@ -361,11 +369,16 @@ export default class Team extends View {
     const body = v_flex().id("detail-body").flex_1().min_h(0).w_full().overflow_y_scrollbar().gap(8).pt(4)
       .child(this.section("Team (all members)", t).children(d.members.map((m, i) => this.memberRow(m, i, t, !!c.owner))))
       .child(this.featureSection(c, d, t));
+    if (d.outputs.length) body.child(this.outputSection(d, t));
     if (d.recent.length) {
-      body.child(this.section("Recent features", t).children(d.recent.map((r) => h_flex().gap(8).min_w(0).text_size(11)
-        .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(r.feature))
-        .child(div().flex_none().text_color(r.outcome === "stopped" ? colors().failed : colors().done).child(r.outcome))
-        .child(div().flex_none().text_color(t.dim).child(r.tokens)))));
+      body.child(this.section("Recent features", t).children(d.recent.map((r, i) => v_flex().gap(1).min_w(0)
+        .child(h_flex().gap(8).min_w(0).text_size(11)
+          .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(r.feature))
+          .child(div().flex_none().text_color(r.outcome === "stopped" ? colors().failed : colors().done).child(r.outcome))
+          .child(div().flex_none().text_color(t.dim).child(r.tokens)))
+        .children(r.outputs.map((o, j) => h_flex().gap(8).min_w(0).text_size(11).pl(12)
+          .child(div().flex_none().w(44).text_color(t.dim).child(o.kind))
+          .child(this.link("recent-" + i + "-out-" + j, o.label, o.url, t)))))));
     }
     return v_flex().id("detail-" + c.key).flex_1().min_h(0).w_full().gap(4)
       .child(top).child(this.phaseLabels(h, t)).child(body);
@@ -432,6 +445,23 @@ export default class Team extends View {
         .child(m.text))
       .child(div().flex_none().text_color(t.dim).child(m.time))
       .child(div().flex_none().text_color(t.dim).child(m.tokens));
+  }
+
+  // A label that opens its url when it has one; plain text otherwise.
+  link(id, label, url, t) {
+    const el = div().id(id).flex_1().min_w(0).truncate();
+    if (!url) return el.text_color(t.foreground).child(label);
+    return el.text_color(t.accent).cursor_pointer().hover((s) => s.underline())
+      .on_click((_e, cx) => this.openUrl(url, cx)).child(label);
+  }
+
+  // What the team produced for this feature: PRs, pushed branches, commits and published pages.
+  outputSection(d, t) {
+    return this.section("Output", t).children(d.outputs.map((o, i) => h_flex().gap(8).min_w(0).text_size(11)
+      .child(div().flex_none().w(44).text_color(t.dim).child(o.kind))
+      .child(this.link("output-" + i, o.label, o.url, t))
+      .child(div().flex_none().text_color(t.dim).child(o.by))
+      .child(div().flex_none().text_color(t.dim).child(o.time))));
   }
 
   featureSection(c, d, t) {

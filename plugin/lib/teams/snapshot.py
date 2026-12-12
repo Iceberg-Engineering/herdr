@@ -5,6 +5,7 @@ import contextlib
 import getpass
 import os
 
+from .outputs import named
 from .planstatus import active_plan
 from .state import counts_tokens, is_copilot, locked, read_json, session_tokens, write_json
 from .teamfile import COPILOT_TIER_MODEL, TIER_MODEL, load_team
@@ -13,7 +14,7 @@ VERSION = 1
 STALE_MS = 12 * 3_600_000
 PRUNE_MS = 7 * 24 * 3_600_000
 HISTORY = 20
-HISTORY_KEYS = ("project", "feature", "outcome", "tokens", "ended")
+HISTORY_KEYS = ("project", "feature", "outcome", "tokens", "ended", "outputs")
 
 
 def _read_head(path: str) -> str | None:
@@ -142,6 +143,8 @@ def _team_entry(s: dict) -> dict:
         "finish": st["finish"] if st else None,
         "tokens": session_tokens(s),
         "members": _members(s, team),
+        # What this feature produced (all of it when no plan is active); local only, never shared.
+        "outputs": named([o for o in s.get("outputs") or [] if isinstance(o, dict) and o.get("plan") == rel], team),
     }
 
 

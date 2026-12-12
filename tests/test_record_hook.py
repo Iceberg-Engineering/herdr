@@ -17,7 +17,7 @@ COPILOT_HOOKS = os.path.join(ROOT, "plugin", "copilot-hooks.json")
 COMMAND = 'python3 -I "${CLAUDE_PLUGIN_ROOT}/bin/record.py" --tool claude || true'
 COPILOT_COMMAND = 'python3 -I "${PLUGIN_ROOT}/bin/record.py" --tool copilot --event %s || true'
 SUB_PAYLOADS = os.path.join(ROOT, "tests", "fixtures", "payloads_copilot_sub")
-EVENTS = ["SessionStart", "UserPromptSubmit", "PreToolUse", "SubagentStart",
+EVENTS = ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "SubagentStart",
           "SubagentStop", "Stop", "Notification", "SessionEnd"]
 
 

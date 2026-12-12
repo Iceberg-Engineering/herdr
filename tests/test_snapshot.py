@@ -45,7 +45,7 @@ class SnapshotTests(StateBase):
         self.assertEqual(set(t), {
             "tool", "session_id", "project", "repo", "kind", "started_by", "started", "last_event",
             "ended", "branch", "feature", "phase", "plan", "parts", "checks", "needs_you",
-            "finish", "tokens", "members"})
+            "finish", "tokens", "members", "outputs"})
         self.assertEqual(set(borje), {"id", "name", "role", "model", "status", "task", "step",
                                       "started", "ended", "tokens", "transcript", "runner"})
 
@@ -186,7 +186,7 @@ class SnapshotTests(StateBase):
         hist = build_snapshot(self.sdir, NOW)["history"]
         self.assertEqual(len(hist), 20)
         self.assertEqual(hist[0]["feature"], "f24")
-        self.assertEqual(set(hist[0]), {"project", "feature", "outcome", "tokens", "ended"})
+        self.assertEqual(set(hist[0]), {"project", "feature", "outcome", "tokens", "ended", "outputs"})
 
     def test_write_snapshot_atomic_file(self):
         repo = self.repo()

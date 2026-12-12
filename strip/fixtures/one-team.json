@@ -71,6 +71,29 @@
           "tokens": 0,
           "transcript": null
         }
+      ],
+      "outputs": [
+        {
+          "kind": "pr",
+          "label": "herdr #12",
+          "url": "https://github.com/Iceberg-Engineering/herdr/pull/12",
+          "by": "Dana",
+          "t": 1799999000000
+        },
+        {
+          "kind": "page",
+          "label": "Strip mockup",
+          "url": "https://claude.ai/artifact/AbC123",
+          "by": "Börje",
+          "t": 1799998000000
+        },
+        {
+          "kind": "commit",
+          "label": "1a2b3c4 feat: strip lists output",
+          "url": null,
+          "by": "Dana",
+          "t": 1799997000000
+        }
       ]
     }
   ],
@@ -80,7 +103,16 @@
       "feature": "Old",
       "outcome": "done",
       "tokens": 120000,
-      "ended": 1799913600000
+      "ended": 1799913600000,
+      "outputs": [
+        {
+          "kind": "pr",
+          "label": "herdr #9",
+          "url": "https://github.com/Iceberg-Engineering/herdr/pull/9",
+          "by": "Dana",
+          "t": 1799900000000
+        }
+      ]
     }
   ]
 }

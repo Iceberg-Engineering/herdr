@@ -223,6 +223,26 @@ function clock(ms) {
   return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
 }
 
+// ---- Output: PRs, pushed branches, commits and published pages ----------
+
+const OUTPUT_KINDS = { pr: "PR", branch: "branch", commit: "commit", page: "page" };
+const OUTPUTS_MAX = 30;
+// The only links the panel opens (with xdg-open): GitHub and claude.ai pages.
+const SAFE_URL = /^https:\/\/(?:github\.com|claude\.ai)\/[A-Za-z0-9._~\/#%?=&+:@!$,;-]+$/;
+
+// url when the panel may open it, else null.
+export function safeUrl(url) {
+  return typeof url === "string" && url.length <= 500 && SAFE_URL.test(url) ? url : null;
+}
+
+function outputRows(list) {
+  return (Array.isArray(list) ? list : [])
+    .filter((o) => isObj(o) && OUTPUT_KINDS[o.kind] && str(o.label) !== "")
+    .slice(0, OUTPUTS_MAX)
+    .map((o) => ({ kind: OUTPUT_KINDS[o.kind], label: str(o.label), url: safeUrl(o.url), by: str(o.by),
+      time: num(o.t) === null ? "–" : clock(o.t) }));
+}
+
 // The transcript path a member's feed can read, else null (Copilot, remote runners).
 export function feedPath(v) {
   return typeof v === "string" && v !== "" ? v : null;
@@ -279,7 +299,10 @@ export function buildDetail(team, history, now) {
     .filter((h) => isObj(h) && str(h.project) === project)
     .sort((a, b) => (num(b.ended) ?? 0) - (num(a.ended) ?? 0))
     .slice(0, RECENT_MAX)
-    .map((h) => ({ feature: str(h.feature) || "?", outcome: str(h.outcome) || "–", tokens: fmtTokens(h.tokens) }));
+    .map((h) => ({ feature: str(h.feature) || "?", outcome: str(h.outcome) || "–", tokens: fmtTokens(h.tokens),
+      // A finished feature keeps only what can be opened: its PRs and pages.
+      outputs: outputRows(h.outputs).filter((o) => o.url && (o.kind === "PR" || o.kind === "page"))
+        .map((o) => ({ kind: o.kind, label: o.label, url: o.url })) }));
   return {
     project, repo: str(t.repo),
     header: {
@@ -293,6 +316,7 @@ export function buildDetail(team, history, now) {
       name: str(t.feature), plan: str(t.plan), parts,
       branch: str(t.branch) || "–", finish: str(t.finish) || "–", checks,
     },
+    outputs: outputRows(t.outputs),
     recent,
   };
 }
