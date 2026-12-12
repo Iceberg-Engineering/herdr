@@ -159,6 +159,19 @@ export function parseStatus(text, lastGood) {
   }
 }
 
+// Whether a team.toml's text turns sharing on: `share_status = true` exactly
+// (the helper re-reads it with a real TOML parser before sharing anything).
+export function sharesStatus(text) {
+  return typeof text === "string" && /^[ \t]*share_status[ \t]*=[ \t]*true[ \t]*(#.*)?$/m.test(text);
+}
+
+// The "sharing paused" note's tooltip from share-error.txt, else null.
+export function shareNote(text) {
+  if (typeof text !== "string") return null;
+  const line = text.split("\n").map((l) => l.trim()).find((l) => l !== "");
+  return line ? line : null;
+}
+
 // Live folders of the terminals in the shown space: the focused space, else
 // the active one; panes whose tab belongs to that space.
 export function hereFolders(spaces, panes, focused) {

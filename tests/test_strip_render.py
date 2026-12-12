@@ -172,6 +172,18 @@ class RenderTests(unittest.TestCase):
         self.assertIn("← all projects", out)
         self.assertNotIn('"plan-link"', out)
 
+    def test_render_sharing_paused(self):
+        code, out = spec("one-team.json", {"shareError": "disc: git push: denied"})
+        self.assertEqual(code, 0, out)
+        self.assertIn("sharing paused", out)
+        self.assertIn('"col-s0"', out)
+        code, out = spec("empty.json", {"shareError": "offline"})
+        self.assertEqual(code, 0, out)
+        self.assertIn("sharing paused", out)
+        code, out = spec("one-team.json", {"shareError": ""})
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("sharing paused", out)
+
     def test_render_empty(self):
         code, out = spec("empty.json")
         self.assertEqual(code, 0, out)
