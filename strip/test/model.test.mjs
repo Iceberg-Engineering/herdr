@@ -193,3 +193,93 @@ test("here folders", () => {
   assert.deepEqual(m.hereFolders(null, null, null), []);
   assert.deepEqual(m.hereFolders(spaces, panes, { space: "zz" }), []);
 });
+
+test("test_detail_members_include_idle", () => {
+  const s = fx("one-team");
+  const d = m.buildDetail(s.teams[0], s.history, NOW);
+  assert.deepEqual(d.members.map((r) => r.name), ["Börje", "Dana", "Quinn"]);
+  const q = d.members[2];
+  assert.equal(q.state, "idle");
+  assert.equal(q.role, "tester");
+  assert.equal(q.model, "host"); // no model: the runner name
+  assert.equal(q.time, "–");
+  assert.equal(q.text, "idle");
+  assert.equal(d.members[1].text, "Write model");
+  assert.equal(d.members[1].time, "12m");
+  assert.equal(d.members[1].tokens, "812");
+  assert.deepEqual(d.header.phases.map((p) => p.label), ["plan", "build", "check", "done"]);
+  assert.deepEqual(d.header.phases.map((p) => p.state), ["done", "now", "todo", "todo"]);
+  assert.equal(d.header.startedBy, "linus");
+  assert.equal(d.header.time, "1h 00m");
+  assert.equal(d.header.tokens, "45.0k");
+  assert.match(d.header.started, /^\d\d:\d\d$/);
+  assert.equal(d.feature.plan, "docs/plans/p.md");
+  assert.equal(d.feature.parts, "2/4");
+  assert.equal(d.feature.branch, "main");
+  assert.equal(d.feature.finish, "–");
+  assert.deepEqual(d.feature.checks.map((c) => c.name + " " + c.text), ["review –", "tests ✓"]);
+});
+
+test("detail model falls back to runner then dash", () => {
+  const t = { members: [
+    { id: "a", name: "A", model: "opus", runner: "host", status: "idle" },
+    { id: "b", name: "B", model: null, runner: "codex", status: "idle" },
+    { id: "c", name: "C", status: "idle" }] };
+  assert.deepEqual(m.buildDetail(t, [], NOW).members.map((r) => r.model), ["opus", "codex", "–"]);
+});
+
+test("test_detail_needs_you_question", () => {
+  const s = fx("needs-you");
+  const d = m.buildDetail(s.teams[0], s.history, NOW);
+  const dana = d.members.find((r) => r.name === "Dana");
+  assert.equal(dana.state, "needs");
+  assert.equal(dana.text, 'needs you: "Ship with the failing lint?"');
+  const b = d.members.find((r) => r.name === "Börje");
+  assert.equal(b.state, "waiting");
+  assert.equal(d.header.phases[2].state, "now");
+  assert.deepEqual(d.feature.checks.map((c) => c.ok), [false, true]);
+});
+
+test("test_detail_recent_filters_project", () => {
+  const s = fx("one-team");
+  const hist = [
+    { project: "herdr", feature: "Old", outcome: "done", tokens: 120000, ended: 1799913600000 },
+    { project: "other", feature: "Else", outcome: "merged", tokens: 5, ended: 1799913600001 },
+    { project: "herdr", feature: "Newer", outcome: "stopped", tokens: 90000, ended: 1799950000000 },
+    "junk", null];
+  const d = m.buildDetail(s.teams[0], hist, NOW);
+  assert.deepEqual(d.recent, [
+    { feature: "Newer", outcome: "stopped", tokens: "90.0k" },
+    { feature: "Old", outcome: "done", tokens: "120.0k" }]);
+});
+
+test("detail bad input", () => {
+  const d = m.buildDetail(null, null, NOW);
+  assert.deepEqual(d.members, []);
+  assert.deepEqual(d.recent, []);
+  assert.equal(d.header.time, "–");
+});
+
+test("find team by column key", () => {
+  const s = fx("one-team");
+  const remote = [{ login: "kim", status: { generated: NOW, teams: [{ session_id: "r1", project: "far" }],
+    history: [{ project: "far", feature: "f", outcome: "merged", tokens: 1 }] } }];
+  const local = m.findTeam(s, remote, "s0");
+  assert.equal(local.team.project, "herdr");
+  assert.equal(local.owner, null);
+  assert.equal(local.history.length, 1);
+  const r = m.findTeam(s, remote, "kim:r1");
+  assert.equal(r.team.project, "far");
+  assert.equal(r.owner, "kim");
+  assert.equal(r.history[0].feature, "f");
+  assert.equal(m.findTeam(s, remote, "nope"), null);
+  assert.equal(m.findTeam(null, null, "s0"), null);
+});
+
+test("worktrees relative to the repo parent", () => {
+  const out = "worktree /home/u/dev/herdr\nHEAD abc\nbranch refs/heads/main\n\n" +
+    "worktree /home/u/dev/herdr/.worktrees/x\nHEAD def\n\nworktree /elsewhere/y\n";
+  assert.deepEqual(m.parseWorktrees(out, "/home/u/dev/herdr/"),
+    ["herdr", "herdr/.worktrees/x", "/elsewhere/y"]);
+  assert.deepEqual(m.parseWorktrees(null, "/r"), []);
+});

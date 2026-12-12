@@ -125,6 +125,27 @@ class RenderTests(unittest.TestCase):
         self.assertIn('text "Late"', out)
         self.assertIn('text "+3 more"', out)
 
+    def test_render_detail_back_button(self):
+        code, out = spec("needs-you.json", {"sel": "s0"})
+        self.assertEqual(code, 0, out)
+        self.assertIn('"back"', out)
+        self.assertIn("← all projects", out)
+        self.assertIn("Ship with the failing lint?", out)
+        self.assertIn("docs/plans/p.md", out)
+        self.assertNotIn('"col-s0"', out)  # the detail replaces the strip
+
+    def test_render_detail_remote_no_plan(self):
+        now = 1800000000000
+        code, out = spec("empty.json", {"sel": "kim:r1", "remote": [{"login": "kim", "status": {
+            "generated": now, "teams": [{"session_id": "r1", "project": "far", "phase": "planning",
+                                         "plan": "docs/plans/x.md",
+                                         "members": [{"id": "a", "name": "Ada", "status": "idle"}]}]}}]})
+        self.assertEqual(code, 0, out)
+        self.assertIn("← all projects", out)
+        self.assertIn("Ada", out)
+        self.assertNotIn("docs/plans/x.md", out)
+        self.assertNotIn('"plan-link"', out)
+
     def test_render_empty(self):
         code, out = spec("empty.json")
         self.assertEqual(code, 0, out)

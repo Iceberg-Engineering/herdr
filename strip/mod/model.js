@@ -174,3 +174,106 @@ export function hereFolders(spaces, panes, focused) {
   }
   return out;
 }
+
+// ---- Detail panel -------------------------------------------------------
+
+const PHASE_LABELS = ["plan", "build", "check", "done"];
+const CHECK_TEXT = { passed: "✓", failed: "✗" };
+const RECENT_MAX = 5;
+
+function clock(ms) {
+  if (ms === null) return "–";
+  const d = new Date(ms);
+  return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+}
+
+function detailMember(m, needs, now) {
+  const status = str(m.status) || "idle";
+  const isNeeds = needs !== null && status !== "done" && (needs.member === m.id || needs.member === m.name);
+  const started = num(m.started);
+  const ended = num(m.ended);
+  const text = isNeeds && needs.question ? 'needs you: "' + needs.question + '"'
+    : str(m.task) || str(m.step) || (status === "waiting" || status === "idle" ? status : "");
+  return {
+    name: str(m.name) || str(m.id), role: str(m.role),
+    model: str(m.model) || str(m.runner) || "–",
+    text,
+    time: started === null ? "–" : fmtTime((ended ?? now) - started),
+    tokens: fmtTokens(m.tokens),
+    state: status === "failed" ? "failed" : isNeeds ? "needs" : status,
+  };
+}
+
+// Everything the detail panel shows for one team. history: the status
+// file's history[]; only this project's entries are kept, newest first.
+export function buildDetail(team, history, now) {
+  const t = isObj(team) ? team : {};
+  const n = num(now) ?? Date.now();
+  const needs = isObj(t.needs_you) && (str(t.needs_you.member) !== "" || str(t.needs_you.question) !== "")
+    ? { member: str(t.needs_you.member), question: str(t.needs_you.question) } : null;
+  const phase = phaseIndex(t.phase);
+  const phases = PHASE_LABELS.map((label, i) => ({
+    label,
+    state: typeof phase !== "number" ? "todo" : phase === 4 || i + 1 < phase ? "done" : i + 1 === phase ? "now" : "todo",
+  }));
+  const started = num(t.started);
+  const ended = num(t.ended);
+  const parts = isObj(t.parts) && num(t.parts.total) !== null ? (num(t.parts.done) ?? 0) + "/" + t.parts.total : "–";
+  const checks = Object.entries(isObj(t.checks) ? t.checks : {}).map(([name, v]) => ({
+    name, ok: v === "passed" ? true : v === "failed" ? false : null, text: CHECK_TEXT[v] || "–",
+  }));
+  const project = str(t.project) || str(t.repo) || "?";
+  const recent = (Array.isArray(history) ? history : [])
+    .filter((h) => isObj(h) && str(h.project) === project)
+    .sort((a, b) => (num(b.ended) ?? 0) - (num(a.ended) ?? 0))
+    .slice(0, RECENT_MAX)
+    .map((h) => ({ feature: str(h.feature) || "?", outcome: str(h.outcome) || "–", tokens: fmtTokens(h.tokens) }));
+  return {
+    project, repo: str(t.repo),
+    header: {
+      phases, stopped: phase === "stopped",
+      startedBy: str(t.started_by) || "–", started: clock(started),
+      time: started === null ? "–" : fmtTime((ended ?? n) - started),
+      tokens: fmtTokens(t.tokens),
+    },
+    members: (Array.isArray(t.members) ? t.members : []).filter(isObj).map((m) => detailMember(m, needs, n)),
+    feature: {
+      name: str(t.feature), plan: str(t.plan), parts,
+      branch: str(t.branch) || "–", finish: str(t.finish) || "–", checks,
+    },
+    recent,
+  };
+}
+
+// The raw team and its history for a column key (see buildColumn): local
+// teams use session_id, remote ones "login:session_id".
+export function findTeam(status, remote, key) {
+  if (typeof key !== "string") return null;
+  const sid = (t) => str(t.session_id) || str(t.project) || str(t.repo) || "?";
+  const hist = (s) => (isObj(s) && Array.isArray(s.history) ? s.history : []);
+  for (const t of teamsOf(status)) {
+    if (isObj(t) && sid(t) === key) return { team: t, history: hist(status), owner: null };
+  }
+  for (const r of Array.isArray(remote) ? remote : []) {
+    if (!isObj(r) || !isObj(r.status)) continue;
+    const login = str(r.login) || "?";
+    for (const t of teamsOf(r.status)) {
+      if (isObj(t) && login + ":" + sid(t) === key) return { team: t, history: hist(r.status), owner: login };
+    }
+  }
+  return null;
+}
+
+// Paths from `git worktree list --porcelain`, relative to the repo's parent.
+export function parseWorktrees(stdout, repo) {
+  if (typeof stdout !== "string") return [];
+  const parent = str(repo).replace(/\/+$/, "").replace(/\/[^/]*$/, "");
+  const out = [];
+  for (const line of stdout.split("\n")) {
+    if (!line.startsWith("worktree ")) continue;
+    const p = line.slice(9).trim();
+    if (!p) continue;
+    out.push(parent && p.startsWith(parent + "/") ? p.slice(parent.length + 1) : p);
+  }
+  return out;
+}
