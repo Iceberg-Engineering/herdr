@@ -2,6 +2,10 @@
 
 Every plugin release adds an entry here, even a one-line "No base changes." entry; the top heading must equal the plugin version.
 
+## 0.1.5
+
+No base changes. A new `PostToolUse` hook records what a team produces: pull requests from `gh pr create`, branches pushed for the first time, commits, and claude.ai artifacts and docs it publishes. The Herdr strip's detail panel lists them for the current feature under Output (who made each, when; PRs, branches on GitHub and pages open on a click), and a finished feature keeps its PRs and pages under Recent features. They stay in `status.json` on this machine and are never shared.
+
 ## 0.1.4
 
 No base changes. Copilot agent files (`.github/agents/<id>.agent.md`) now set `model` from the member's tier: `strong` is `claude-opus-5.5`, `balanced` `claude-sonnet-5.5`, `fast` `claude-haiku-5.5`. A model the Copilot account lacks falls back to the session model. Run `team.py generate` to update existing teams; `team.py check` reports their Copilot files as out of date until then.

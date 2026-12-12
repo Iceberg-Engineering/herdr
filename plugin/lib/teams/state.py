@@ -23,6 +23,7 @@ import re
 import tempfile
 import time
 
+from .outputs import extract, named
 from .planstatus import active_plan, parse_plan_status
 from .steps import describe_step
 from .teamfile import find_repo_root, load_team
@@ -41,8 +42,9 @@ EVENT_RE = re.compile(r"^[A-Za-z]{1,64}$")
 GENERIC_TYPES = ("general-purpose", "custom", "agent")
 ALIAS_KEEP_MS = 7 * 24 * 3_600_000
 TASK_MAX = 120
+OUTPUTS_MAX = 100
 CAMEL_KEYS = {"sessionId": "session_id", "hookEventName": "hook_event_name",
-              "toolName": "tool_name", "toolArgs": "tool_input",
+              "toolName": "tool_name", "toolArgs": "tool_input", "toolResult": "tool_response",
               "agentId": "agent_id", "agentType": "agent_type",
               "agentName": "agent_name", "parentAgentId": "parent_agent_id",
               "transcriptPath": "transcript_path"}
@@ -350,11 +352,33 @@ def _append_history(sdir: str, s: dict, now_ms: int) -> None:
     if any(isinstance(h, dict) and h.get("repo") == s["repo"] and h.get("plan") == rel
            for h in hist):
         return
+    outputs = named([o for o in s.get("outputs") or [] if isinstance(o, dict) and o.get("plan") == rel],
+                    load_team(s["repo"]))
     hist.append({"project": s["project"], "feature": status["feature"] or None,
-                 "outcome": status["outcome"] or "done", "tokens": session_tokens(s),
+                 "outcome": status["outcome"] or "done", "tokens": session_tokens(s), "outputs": outputs,
                  "ended": now_ms, "repo": s["repo"], "plan": rel,
                  "session_id": s["session_id"]})
     write_json(hpath, hist[-100:])
+
+
+def _add_outputs(s: dict, ev: dict, aid, atype, plan, now_ms: int) -> None:
+    """Keep what a finished tool call produced (a PR, a pushed branch, a commit, a published page),
+    with the member who made it and the plan it was made for. Each output once; the newest OUTPUTS_MAX."""
+    items = extract(ev.get("tool_name"), ev.get("tool_input"), ev.get("tool_response"))
+    if not items:
+        return
+    if aid:
+        run = s["runs"].get(aid)
+        by = (run.get("type") if run else None) or (atype if isinstance(atype, str) and atype else "agent")
+    else:
+        by = s.get("main_type") or "main"
+    outs = s.setdefault("outputs", [])
+    seen = {(o.get("kind"), o.get("key")) for o in outs if isinstance(o, dict)}
+    for it in items:
+        if (it["kind"], it["key"]) not in seen:
+            seen.add((it["kind"], it["key"]))
+            outs.append(dict(it, by=by, plan=plan, t=now_ms))
+    del outs[:-OUTPUTS_MAX]
 
 
 def _apply(sdir: str, s: dict, ev: dict, now_ms: int) -> None:
@@ -376,10 +400,12 @@ def _apply(sdir: str, s: dict, ev: dict, now_ms: int) -> None:
             main["tokens"] = 0
 
     team = load_team(s["repo"])
+    found = None
     if team is not None:
         found = active_plan(s["repo"], team.plans_dir) if team.plans_dir else None
         if found:
             s["plan"] = found[0]
+    current_plan = found[0] if found else None
 
     if aid and is_copilot(s) and _apply_copilot_sub(s, ev, name, aid, atype, now_ms):
         return
@@ -413,6 +439,8 @@ def _apply(sdir: str, s: dict, ev: dict, now_ms: int) -> None:
         counted = _counted_at(s, target)
         if counted is None or now_ms - counted >= RECOUNT_MS:
             _recount(s, target, now_ms)
+    elif name == "PostToolUse":
+        _add_outputs(s, ev, aid, atype, current_plan, now_ms)
     elif name == "SubagentStart" and aid:
         run = _sub_run(s, aid, atype, now_ms, ev)
         if run.get("task") is None:
@@ -521,6 +549,10 @@ def record(event: dict, now_ms: int, sdir: str, tool: str = "claude", after=None
     if not event.get("hook_event_name") and isinstance(event_name, str) \
             and EVENT_RE.match(event_name):
         event = dict(event, hook_event_name=event_name)
+    # Most tool calls produce nothing to keep: skip the lock and the status rewrite for them.
+    if event.get("hook_event_name") == "PostToolUse" and not extract(
+            event.get("tool_name"), event.get("tool_input"), event.get("tool_response")):
+        return False
     copilot = tool == "copilot"
     sid = _resolve_sid(event, _aliases(sdir)) if copilot else event.get("session_id")
     cwd = event.get("cwd")

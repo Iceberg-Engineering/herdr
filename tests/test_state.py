@@ -729,3 +729,106 @@ class CopilotSubagentTests(StateBase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def post_bash(repo, command, stdout="", stderr="", **kw):
+    ev = {"session_id": "s1", "cwd": repo, "hook_event_name": "PostToolUse", "tool_name": "Bash",
+          "tool_use_id": "toolu_p", "tool_input": {"command": command},
+          "tool_response": {"stdout": stdout, "stderr": stderr}}
+    ev.update(kw)
+    return ev
+
+
+PR_OUT = "https://github.com/o/r/pull/7\n"
+
+
+class OutputTests(StateBase):
+    def test_outputs_recorded_with_member_and_plan(self):
+        repo = self.repo()
+        self.replay(repo, FULL_RUN[:5])
+        record(post_bash(repo, "gh pr create -t x", PR_OUT), NOW + 6000, self.sdir)
+        record(post_bash(repo, "git commit -m y", "[b 1234567] feat: y\n", agent_id="a1", agent_type="ulla"),
+               NOW + 7000, self.sdir)
+        outs = self.session()["outputs"]
+        self.assertEqual([(o["kind"], o["by"], o["t"]) for o in outs],
+                         [("pr", "borje", NOW + 6000), ("commit", "ulla", NOW + 7000)])
+        self.assertEqual({o["plan"] for o in outs}, {"docs/plans/2026-12-11-daily-limit.md"})
+
+    def test_same_output_once(self):
+        repo = self.repo()
+        self.replay(repo, FULL_RUN[:2])
+        for i in range(3):
+            record(post_bash(repo, "gh pr create", PR_OUT), NOW + 5000 + i, self.sdir)
+        self.assertEqual(len(self.session()["outputs"]), 1)
+
+    def test_outputs_capped(self):
+        repo = self.repo()
+        self.replay(repo, FULL_RUN[:2])
+        for i in range(120):
+            record(post_bash(repo, "git commit -m x", f"[b {i:07x}] c{i}\n"), NOW + 5000 + i, self.sdir)
+        outs = self.session()["outputs"]
+        self.assertEqual(len(outs), 100)
+        self.assertEqual(outs[-1]["label"], f"{119:07x} c119")
+
+    def test_post_tool_use_without_output_changes_nothing(self):
+        repo = self.repo()
+        self.replay(repo, FULL_RUN[:2])
+        before = self.session()
+        record(post_bash(repo, "ls"), NOW + 5000, self.sdir)
+        after = self.session()
+        self.assertNotIn("outputs", after)
+        self.assertEqual(after["main"], before["main"])
+
+    def test_snapshot_lists_outputs_with_member_names(self):
+        repo = self.repo()
+        self.replay(repo, FULL_RUN[:5])
+        record(post_bash(repo, "git commit -m y", "[b 1234567] feat: y\n", agent_id="a1", agent_type="ulla"),
+               NOW + 6000, self.sdir)
+        record(post_bash(repo, "gh pr create", PR_OUT), NOW + 7000, self.sdir)
+        team = build_snapshot(self.sdir, NOW + 8000)["teams"][0]
+        self.assertEqual([(o["kind"], o["by"], o["url"]) for o in team["outputs"]],
+                         [("pr", "Börje", "https://github.com/o/r/pull/7"), ("commit", "Ulla", None)])
+
+    def test_snapshot_shows_only_the_current_plans_outputs(self):
+        repo = self.repo()
+        self.replay(repo, FULL_RUN[:2])
+        record(post_bash(repo, "gh pr create", PR_OUT), NOW + 5000, self.sdir)
+        plan = os.path.join(repo, "docs", "plans", "2026-12-11-daily-limit.md")
+        os.replace(plan, plan.replace("daily-limit", "next"))
+        record(post_bash(repo, "gh pr create", "https://github.com/o/r/pull/8\n"), NOW + 6000, self.sdir)
+        team = build_snapshot(self.sdir, NOW + 7000)["teams"][0]
+        self.assertEqual([o["label"] for o in team["outputs"]], ["r #8"])
+
+    def test_history_keeps_the_features_outputs(self):
+        repo = self.repo()
+        self.replay(repo, FULL_RUN[:6])
+        record(post_bash(repo, "gh pr create", PR_OUT), NOW + 9000, self.sdir)
+        with open(os.path.join(repo, "docs", "plans", "2026-12-11-daily-limit.md"), "w") as f:
+            f.write(DONE_PLAN)
+        record(payload("07_stop", repo), NOW + 10_000, self.sdir)
+        hist = build_snapshot(self.sdir, NOW + 11_000)["history"]
+        self.assertEqual([(o["kind"], o["label"], o["by"]) for o in hist[0]["outputs"]],
+                         [("pr", "r #7", "Börje")])
+
+    def test_copilot_tool_result(self):
+        ev = normalize({"sessionId": "s1", "hookEventName": "PostToolUse", "toolName": "bash",
+                        "toolArgs": '{"command": "gh pr create"}',
+                        "toolResult": {"resultType": "success", "textResultForLlm": PR_OUT}}, "copilot")
+        self.assertEqual(ev["tool_response"]["textResultForLlm"], PR_OUT)
+
+    def test_outputs_after_a_closed_plan_show_with_no_plan(self):
+        repo = self.repo()
+        self.replay(repo, FULL_RUN[:2])
+        with open(os.path.join(repo, "docs", "plans", "2026-12-11-daily-limit.md"), "w") as f:
+            f.write(DONE_PLAN)
+        record(post_bash(repo, "gh pr create", PR_OUT), NOW + 5000, self.sdir)
+        team = build_snapshot(self.sdir, NOW + 6000)["teams"][0]
+        self.assertEqual([o["label"] for o in team["outputs"]], ["r #7"])
+
+    def test_post_tool_use_without_output_writes_nothing(self):
+        repo = self.repo()
+        self.replay(repo, FULL_RUN[:2])
+        path = os.path.join(self.sdir, "sessions", "s1.json")
+        before = os.stat(path).st_mtime_ns
+        self.assertFalse(record(post_bash(repo, "ls", "a\nb\n"), NOW + 5000, self.sdir))
+        self.assertEqual(os.stat(path).st_mtime_ns, before)
