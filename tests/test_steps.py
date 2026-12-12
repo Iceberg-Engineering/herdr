@@ -19,6 +19,10 @@ class StepTests(unittest.TestCase):
         for name, inp, want in cases:
             self.assertEqual(describe_step(name, inp), want)
 
+    def test_shell_tool_any_case(self):
+        for name in ("bash", "Bash", "BASH"):
+            self.assertEqual(describe_step(name, {"command": "ls -la"}), "running ls -la")
+
     def test_truncated(self):
         s = describe_step("Bash", {"command": "x" * 200})
         self.assertEqual(len(s), 60)

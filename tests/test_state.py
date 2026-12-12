@@ -655,6 +655,30 @@ class CopilotSubagentTests(StateBase):
         s = self.session("m1")
         self.assertEqual(s["main"]["status"], "working")
 
+    def test_damaged_aliases_do_not_block_recording(self):
+        repo = self.repo()
+        self.replay_sub(repo, SUB_RUN[:2])
+        apath = os.path.join(self.sdir, "aliases.json")
+        with open(apath, "w", encoding="utf-8") as f:
+            f.write('{"x1": {"session": "m1", "at": "soon"}, "x2": {"session": "m1", '
+                    '"at": 1e400}, "x3": {"session": "m1", "at": true}, "x4": 5, '
+                    '"x5": {"session": "m1", "at": %d}, "x6": {"session": "m1"}}' % NOW)
+        self.assertTrue(record(self.sub("03_subagent_start", repo), NOW + 2000, self.sdir,
+                               tool="copilot", event_name="SubagentStart"))
+        self.assertEqual(set(self.session("m1")["runs"]), {"sa1"})
+        with open(apath, encoding="utf-8") as f:
+            self.assertEqual(set(json.load(f)), {"x5", "sa1"})
+
+    def test_invalid_parent_dropped(self):
+        repo = self.repo()
+        self.replay_sub(repo, SUB_RUN[:2])
+        for bad in ("../m1", "", 5, ["m1"], "a/b"):
+            self.assertFalse(record(self.sub("04_sub_user_prompt", repo, parent_agent_id=bad),
+                                    NOW + 3000, self.sdir, tool="copilot",
+                                    event_name="UserPromptSubmit"), bad)
+        self.assertEqual(self.sessions(), ["m1.json"])
+        self.assertEqual(self.session("m1")["runs"], {})
+
     def test_generic_agent_type_uses_agent_name(self):
         for generic in ("general-purpose", "custom", "agent"):
             ev = normalize({"agent_type": generic, "agentName": "ada"}, "copilot")

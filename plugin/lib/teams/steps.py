@@ -22,7 +22,7 @@ def _host(url) -> str:
 
 def describe_step(tool_name: str, tool_input: dict) -> str:
     inp = tool_input if isinstance(tool_input, dict) else {}
-    if tool_name == "Bash":
+    if isinstance(tool_name, str) and tool_name.lower() == "bash":  # Claude Bash, Copilot bash
         cmd = _s(inp.get("command")).strip().split("\n")[0]
         text = "running " + cmd
     elif tool_name in ("Edit", "Write", "NotebookEdit"):

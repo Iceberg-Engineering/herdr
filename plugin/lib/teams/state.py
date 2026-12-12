@@ -474,13 +474,24 @@ def _resolve_sid(ev: dict, aliases: dict):
     """The session a Copilot event belongs to. A sub-agent fires its own events
     with session_id = its agent_id (or none) and parent_agent_id = its parent:
     those go to the parent's root session (via aliases for nested sub-agents,
-    else the parent id itself)."""
+    else the parent id itself). None (event dropped) for an invalid parent id:
+    a sub-agent never keys a session by its own id."""
     sid = ev.get("session_id")
     aid = ev.get("agent_id")
     parent = ev.get("parent_agent_id")
-    if _valid_sid(parent) and (sid is None or sid == aid):
+    if parent is not None and not _valid_sid(parent):
+        return None
+    if parent is not None and (sid is None or sid == aid):
         sid = parent
     return _alias_root(aliases, sid) if _valid_sid(sid) else sid
+
+
+def _alias_fresh(v, now_ms: int) -> bool:
+    """A well-formed alias entry from the last ALIAS_KEEP_MS; anything else is dropped."""
+    if not isinstance(v, dict):
+        return False
+    at = v.get("at")
+    return isinstance(at, int) and not isinstance(at, bool) and now_ms - at <= ALIAS_KEEP_MS
 
 
 def _remember_alias(sdir: str, aliases: dict, ev: dict, sid: str, now_ms: int) -> None:
@@ -491,8 +502,7 @@ def _remember_alias(sdir: str, aliases: dict, ev: dict, sid: str, now_ms: int) -
     cur = aliases.get(aid)
     if isinstance(cur, dict) and cur.get("session") == sid:
         return
-    keep = {k: v for k, v in aliases.items()
-            if isinstance(v, dict) and now_ms - int(v.get("at") or 0) <= ALIAS_KEEP_MS}
+    keep = {k: v for k, v in aliases.items() if _alias_fresh(v, now_ms)}
     keep[aid] = {"session": sid, "at": now_ms}
     write_json(os.path.join(sdir, "aliases.json"), keep)
 
