@@ -402,13 +402,17 @@ class CopilotTests(StateBase):
             ev = payload(name, repo, payloads=COPILOT_PAYLOADS)
             self.assertTrue(record(ev, start + i * 1000, self.sdir, tool="copilot"), name)
 
-    def test_copilot_members_have_no_model(self):
+    def test_copilot_members_show_copilot_model(self):
         repo = self.repo()
         self.replay_copilot(repo, COPILOT_RUN[:2])
         t = build_snapshot(self.sdir, NOW + 10_000)["teams"][0]
         self.assertTrue(t["members"])
+        tiers = {"borje": "claude-opus-5.5", "ulla": "claude-sonnet-5.5"}
         for m in t["members"]:
-            self.assertIsNone(m["model"], m["id"])
+            if m["id"] in tiers:
+                self.assertEqual(m["model"], tiers[m["id"]], m["id"])
+            else:
+                self.assertIsNone(m["model"], m["id"])
 
     def test_copilot_payloads(self):
         repo = self.repo()

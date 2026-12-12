@@ -11,6 +11,8 @@ FINISH_MODES = ("merge", "pr")
 KINDS = ("leader", "builder", "checker")
 TIERS = ("strong", "balanced", "fast")
 TIER_MODEL = {"strong": "opus", "balanced": "sonnet", "fast": "haiku"}
+# Copilot CLI names its models differently; a model the account lacks falls back to the session model.
+COPILOT_TIER_MODEL = {"strong": "claude-opus-5.5", "balanced": "claude-sonnet-5.5", "fast": "claude-haiku-5.5"}
 RUNNERS = ("host", "claude", "codex", "copilot", "antigravity")
 BASE_MARKER = "<!-- base above, project below -->"
 ID_RE = re.compile(r"[a-z0-9][a-z0-9-]*\Z")

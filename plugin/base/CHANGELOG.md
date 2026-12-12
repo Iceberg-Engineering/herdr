@@ -2,6 +2,10 @@
 
 Every plugin release adds an entry here, even a one-line "No base changes." entry; the top heading must equal the plugin version.
 
+## 0.1.4
+
+No base changes. Copilot agent files (`.github/agents/<id>.agent.md`) now set `model` from the member's tier: `strong` is `claude-opus-5.5`, `balanced` `claude-sonnet-5.5`, `fast` `claude-haiku-5.5`. A model the Copilot account lacks falls back to the session model. Run `team.py generate` to update existing teams; `team.py check` reports their Copilot files as out of date until then.
+
 ## 0.1.3
 
 No base changes. Copilot CLI sub-agents now show as members of their parent session's team instead of each appearing as a separate empty team.
