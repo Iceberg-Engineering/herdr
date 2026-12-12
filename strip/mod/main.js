@@ -2,7 +2,7 @@ import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import * as fs from "fs/promises";
 import { theme, home, readTextFile, watchFolder, window, checking, spaces, panes, focused, exec } from "herdr";
-import { GAP, buildView, parseStatus, hereFolders, buildDetail, findTeam, parseWorktrees, resolveUnder } from "./model.js";
+import { GAP, buildView, parseStatus, hereFolders, buildDetail, findTeam, parseWorktrees, resolveUnder, parseFeed } from "./model.js";
 
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
@@ -42,6 +42,10 @@ export default class Team extends View {
     this.watching = false;
     this.worktrees = null; // { key, paths } for the open detail, local teams only
     this.wtSeq = 0;
+    // Open member feed: { name, path, rows } (rows null until the first result,
+    // [] for none, "error" when the helper failed). Polled only while set.
+    this.feed = this.fx && isObj(this.fx.feed) ? this.fx.feed : null;
+    this.feedSeq = 0;
     this.h = cx.focus_handle();
     if (this.fx || checking()) return;
     this.reload(cx);
@@ -49,6 +53,10 @@ export default class Team extends View {
     // The 10 s timer covers a missed change and retries a watch that could not start.
     cx.timer.every(10000, (cx) => {
       if (window()?.visible !== false) { this.reload(cx); if (!this.watching) this.watch(cx); }
+    });
+    // One timer for the feed; it does nothing unless a feed is shown.
+    cx.timer.every(3000, (cx) => {
+      if (this.feed && window()?.visible !== false) this.pollFeed(cx);
     });
     // The clock only moves the "3m" labels, so it ticks only while a member works.
     cx.timer.every(1000, (cx) => {
@@ -124,7 +132,49 @@ export default class Team extends View {
     this.sel = null;
     this.worktrees = null;
     this.wtSeq++;
+    this.feed = null;
+    this.feedSeq++;
     cx.notify();
+  }
+
+  // Esc and the back buttons go one level up: feed -> detail -> strip.
+  back(cx) {
+    if (this.feed) this.closeFeed(cx);
+    else if (this.sel !== null) this.close(cx);
+  }
+
+  openFeed(m, cx) {
+    this.feed = { name: m.name, path: m.transcript, rows: null };
+    this.h.focus();
+    if (m.transcript && this.live()) this.pollFeed(cx);
+    cx.notify();
+  }
+
+  closeFeed(cx) {
+    this.feed = null;
+    this.feedSeq++;
+    this.h.focus();
+    cx.notify();
+  }
+
+  pollFeed(cx) {
+    const f = this.feed;
+    if (!f || !f.path) return;
+    const seq = ++this.feedSeq;
+    cx.spawn(async (cx) => {
+      let rows = "error";
+      try {
+        const helper = `${home()}/.config/herdr-app/mods/team/helper.py`;
+        const r = await exec("python3", ["-I", helper, "feed", f.path, "--lines", "40"], { timeout: 5000 });
+        const parsed = r && r.code === 0 ? parseFeed(r.stdout) : null;
+        if (parsed) rows = parsed;
+      } catch { /* shown as an error line */ }
+      if (seq !== this.feedSeq || this.feed !== f) return; // closed or a newer poll
+      // A failed poll keeps the rows already shown.
+      if (rows === "error" && Array.isArray(f.rows)) return;
+      f.rows = rows;
+      cx.notify();
+    });
   }
 
   loadWorktrees(key, repo, cx) {
@@ -152,7 +202,7 @@ export default class Team extends View {
   root() {
     return v_flex().id("team-root").size_full().min_w(0).p(6)
       .track_focus(this.h)
-      .on_key_down((e, cx) => { if (e && e.key === "escape" && this.sel !== null) this.close(cx); })
+      .on_key_down((e, cx) => { if (e && e.key === "escape") this.back(cx); })
       .on_size_change((size, cx) => {
         const w = pxFromSize(size);
         const h = isObj(size) && typeof size.height === "number" ? size.height : 0;
@@ -174,7 +224,8 @@ export default class Team extends View {
     const col = this.sel === null ? null : view.columns.find((c) => c.key === this.sel);
     const found = col ? findTeam(fx ? fx.status : this.status,
       fx ? fx.remote : this.remote, col.key) : null;
-    if (this.sel !== null && !found) { this.sel = null; this.worktrees = null; } // its team is gone
+    if (this.sel !== null && !found) { this.sel = null; this.worktrees = null; this.feed = null; this.feedSeq++; } // its team is gone
+    if (found && this.feed) return this.root().child(this.feedView(col, this.feed, t));
     if (found) {
       const now = fx && typeof fx.now === "number" ? fx.now : Date.now();
       return this.root().child(this.detail(col, buildDetail(found.team, found.history, now), t));
@@ -270,6 +321,32 @@ export default class Team extends View {
       .child(top).child(this.phaseLabels(h, t)).child(body);
   }
 
+  // ---- Live feed of one member ----
+
+  feedView(c, f, t) {
+    const back = div().id("feed-back").flex_none().px(6).py(1).rounded(3).border(1).border_color(t.border)
+      .text_size(11).text_color(t.foreground).cursor_pointer().hover((s) => s.bg(t.hover))
+      .on_click((_e, cx) => this.closeFeed(cx))
+      .child("← " + c.project);
+    const top = h_flex().gap(8).min_w(0).items_center()
+      .child(back)
+      .child(div().flex_1().min_w(0).truncate().font_weight(700).text_color(t.foreground).child(f.name));
+    const body = v_flex().id("feed-body").flex_1().min_h(0).w_full().overflow_y_scrollbar().gap(2).pt(4);
+    const note = (text, color) => body.child(div().text_size(11).text_color(color).child(text));
+    if (!f.path) note("No live feed for this member", t.dim);
+    else if (f.rows === null) note("Loading…", t.dim);
+    else if (f.rows === "error") note("Could not read the feed", t.ansi1);
+    else if (f.rows.length === 0) note("Nothing yet", t.dim);
+    else {
+      const color = { read: t.dim, edit: t.accent, run: t.working, output: t.dim, say: t.foreground };
+      body.children(f.rows.map((r, i) => h_flex().id("feed-" + i).gap(8).min_w(0).items_start().text_size(11)
+        .child(div().flex_none().w(34).text_color(t.dim).child(r.time))
+        .child(div().flex_none().w(44).text_color(color[r.kind]).child(r.label))
+        .child(div().flex_1().min_w(0).text_color(r.kind === "output" ? t.dim : t.foreground).child(r.text))));
+    }
+    return v_flex().id("feed-" + c.key).flex_1().min_h(0).w_full().gap(4).child(top).child(body);
+  }
+
   section(title, t) {
     return v_flex().gap(2).min_w(0)
       .child(div().text_size(10).font_weight(600).text_color(t.dim).child(title.toUpperCase()));
@@ -294,7 +371,8 @@ export default class Team extends View {
     const color = m.state === "needs" ? t.blocked : m.state === "failed" ? t.ansi1
       : m.state === "working" ? t.working : t.dim;
     const quiet = m.state === "idle" || m.state === "done";
-    return h_flex().id("member-" + i).gap(8).min_w(0).text_size(11)
+    return h_flex().id("member-" + i).gap(8).cursor_pointer().hover((s) => s.bg(t.hover))
+      .on_click((_e, cx) => this.openFeed(m, cx)).min_w(0).text_size(11)
       .child(div().flex_none().w(6).h(6).rounded_full().bg(color))
       .child(div().flex_none().text_color(m.state === "needs" ? t.blocked : quiet ? t.dim : t.foreground).child(m.name))
       .child(div().flex_none().text_color(t.dim).child(m.role))

@@ -302,3 +302,27 @@ test("resolve plan under repo", () => {
   assert.equal(m.resolveUnder("relative", "x.md"), null);
   assert.equal(m.resolveUnder(null, null), null);
 });
+
+test("test_feed_view_model", () => {
+  const s = fx("one-team");
+  s.teams[0].members[1].transcript = "/home/x/t.jsonl";
+  const d = m.buildDetail(s.teams[0], s.history, NOW);
+  assert.equal(d.members[1].transcript, "/home/x/t.jsonl");
+  assert.equal(d.members[0].transcript, null);
+  assert.equal(m.feedPath("/a/t.jsonl"), "/a/t.jsonl");
+  assert.equal(m.feedPath(""), null);
+  assert.equal(m.feedPath(null), null);
+  const rows = m.parseFeed(JSON.stringify([
+    { t: 1_800_000_000_000, kind: "read", text: "Read /a" },
+    { t: null, kind: "say", text: "hi" },
+    { t: 1, kind: "think", text: "no" },
+    { t: 1, kind: "run" },
+    "junk",
+  ]));
+  assert.deepEqual(rows.map((r) => [r.kind, r.text, r.label]), [["read", "Read /a", "read"], ["say", "hi", "say"]]);
+  assert.match(rows[0].time, /^\d\d:\d\d$/);
+  assert.equal(rows[1].time, "–");
+  assert.equal(m.parseFeed("not json"), null);
+  assert.equal(m.parseFeed("{}"), null);
+  assert.deepEqual(m.parseFeed("[]"), []);
+});

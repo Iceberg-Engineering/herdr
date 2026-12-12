@@ -59,6 +59,18 @@ def theme_value(name):
 
 @unittest.skipUnless(HAVE_HERDR, "herdr-app not installed")
 class RenderTests(unittest.TestCase):
+    def test_render_feed(self):
+        rows = [{"kind": "run", "label": "run", "text": "$ pytest -q", "time": "10:01"},
+                {"kind": "say", "label": "say", "text": "All green", "time": "10:02"}]
+        code, out = spec("one-team.json", {"sel": "s0", "feed": {"name": "Dana", "path": "/x/t.jsonl", "rows": rows}})
+        self.assertEqual(code, 0, out)
+        self.assertIn("$ pytest -q", out)
+        self.assertIn("All green", out)
+        self.assertNotIn("TEAM (ALL MEMBERS)", out)
+        code, out = spec("one-team.json", {"sel": "s0", "feed": {"name": "Dana", "path": None, "rows": None}})
+        self.assertEqual(code, 0, out)
+        self.assertIn("No live feed for this member", out)
+
     def test_render_one_team(self):
         code, out = spec("one-team.json")
         self.assertEqual(code, 0, out)
