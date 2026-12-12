@@ -130,6 +130,16 @@ GIT_TIMEOUT = 15.0
 MAX_BLOB = 256 * 1024
 MAX_STR = 300
 LOGIN_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,62}\Z")
+SCRUB_IN = 4000  # free text is scrubbed from at most this many chars, then clipped
+# Paths: only tokens that start a word with /, ~/, ./ or ../ ("putt/drive" stays).
+PATH_RE = re.compile(r"(?<![^\s'\"`(\[=,;])(?:~|\.{0,2})/[^\s'\"`]+")
+WIN_PATH_RE = re.compile(r"\b[A-Za-z]:\\\S+")
+FILE_URL_RE = re.compile(r"file://\S+")
+URL_CRED_RE = re.compile(r"\b([A-Za-z][A-Za-z0-9+.-]*://)[^/\s@]+@")
+SECRET_RE = re.compile(
+    r"gh[pousr]_\w{20,}|github_pat_\w+|sk-[\w-]{20,}|AKIA[0-9A-Z]{16}|xox[abprs]-[\w-]+"
+    r"|-----BEGIN [A-Z ]+-----"
+    r"|(?<![A-Za-z0-9+/=_-])(?:[0-9A-Fa-f]{32,}|[A-Za-z0-9+/_-]{32,}={0,2})(?![A-Za-z0-9+/=_-])")
 REF_NS = "refs/team-status/"
 TRACK_NS = "refs/remotes/team-status/"
 TEAM_KEYS = ("project", "feature", "phase", "parts", "checks", "needs_you", "finish", "tokens",
@@ -214,8 +224,23 @@ class Runner:
 
 # Shared JSON: only the fields of the Global Constraints, type-checked, clipped.
 
+def _base(token: str, sep: str = "/") -> str:
+    parts = [p for p in token.rstrip(sep).split(sep) if p]
+    return parts[-1] if parts else ""
+
+
+def scrub(s: str) -> str:
+    """Free text minus paths (kept as basenames), URL credentials and secret-like tokens."""
+    s = s[:SCRUB_IN]
+    s = URL_CRED_RE.sub(r"\1", s)
+    s = FILE_URL_RE.sub(lambda m: _base(m.group(0)[len("file://"):]), s)
+    s = WIN_PATH_RE.sub(lambda m: _base(m.group(0), "\\"), s)
+    s = PATH_RE.sub(lambda m: _base(m.group(0)), s)
+    return SECRET_RE.sub("[redacted]", s)
+
+
 def _s(v):
-    return v[:MAX_STR] if isinstance(v, str) else None
+    return scrub(v)[:MAX_STR] if isinstance(v, str) else None
 
 
 def _n(v):
@@ -231,7 +256,7 @@ def shared_team(t: dict) -> dict:
     p = t.get("parts")
     out["parts"] = {"total": _n(p.get("total")), "done": _n(p.get("done"))} if isinstance(p, dict) else None
     c = t.get("checks")
-    out["checks"] = ({str(k)[:60]: _s(v) for k, v in list(c.items())[:20]} if isinstance(c, dict) else None)
+    out["checks"] = ({scrub(str(k))[:60]: _s(v) for k, v in list(c.items())[:20]} if isinstance(c, dict) else None)
     ny = t.get("needs_you")
     out["needs_you"] = ({"member": _s(ny.get("member")), "question": _s(ny.get("question"))}
                         if isinstance(ny, dict) else None)
@@ -271,6 +296,9 @@ def share_target(run: Runner, repo: str, cache: dict):
         if not os.path.isdir(path):
             continue
         try:
+            top = run.git(path, "rev-parse", "--show-toplevel", timeout=5).strip()
+            if os.path.realpath(top) != os.path.realpath(path):
+                continue  # a folder inside some other repo: never walk up to it
             run.git(path, "remote", "get-url", "origin", timeout=5)
         except ShareError:
             continue
@@ -287,13 +315,13 @@ def get_login(run: Runner, state: str, repo: str | None) -> str | None:
         if time.time() - os.path.getmtime(path) < LOGIN_TTL:
             with open(path, encoding="utf-8") as f:
                 login = f.read().strip()
-            if LOGIN_RE.match(login):
+            if valid_login(login):
                 return login
     except OSError:
         pass
     try:
         login = run.run(["gh", "api", "user", "-q", ".login"], timeout=5).strip()
-        if LOGIN_RE.match(login):
+        if valid_login(login):
             write_atomic(path, login + "\n")
             return login
     except ShareError:
@@ -303,7 +331,19 @@ def get_login(run: Runner, state: str, repo: str | None) -> str | None:
     except ShareError:
         email = ""
     local = email.split("@", 1)[0]
-    return local if LOGIN_RE.match(local) else None
+    return local if valid_login(local) else None
+
+
+def valid_login(s: str) -> bool:
+    return bool(LOGIN_RE.match(s)) and ".." not in s and not s.endswith(".lock")
+
+
+def delete_ref(run: Runner, repo: str, login: str) -> None:
+    try:
+        run.git(repo, "push", "--quiet", "--no-verify", "origin", f":{REF_NS}{login}")
+    except ShareError as e:
+        if "does not exist" not in str(e):
+            raise
 
 
 def push(run: Runner, repo: str, login: str, doc: dict) -> None:
@@ -316,7 +356,8 @@ def push(run: Runner, repo: str, login: str, doc: dict) -> None:
 
 def fetch(run: Runner, repo: str, project: str, me: str | None, state: str, written: list) -> list:
     """Fetch the others' refs; write their files; drop files of logins gone. Returns written names."""
-    run.git(repo, "fetch", "--quiet", "--prune", "--no-tags", "origin", f"+{REF_NS}*:{TRACK_NS}*")
+    run.git(repo, "fetch", "--quiet", "--prune", "--no-tags", "--no-write-fetch-head",
+            "--no-auto-maintenance", "--no-recurse-submodules", "origin", f"+{REF_NS}*:{TRACK_NS}*")
     refs = run.git(repo, "for-each-ref", "--format=%(refname) %(objectname)", TRACK_NS, timeout=5)
     prefix = file_name(project) + "--"
     rdir = os.path.join(state, "remote")
@@ -324,7 +365,7 @@ def fetch(run: Runner, repo: str, project: str, me: str | None, state: str, writ
     for line in refs.splitlines():
         ref, _, _sha = line.partition(" ")
         login = ref[len(TRACK_NS):]
-        if not LOGIN_RE.match(login) or login == me:
+        if not valid_login(login) or login == me:
             continue
         try:
             if int(run.git(repo, "cat-file", "-s", f"{ref}:status.json", timeout=5).strip()) > MAX_BLOB:
@@ -404,20 +445,39 @@ def share(state: str) -> str | None:
     for path, k in (known.items() if me else ()):  # without a login our own ref looks like another's
         project = k.get("project") if isinstance(k.get("project"), str) else os.path.basename(path)
         g = groups.get(path)
-        if me and g and g["teams"]:
+        active = bool(g and g["teams"])
+        prev = last.get(path) if isinstance(last.get(path), dict) else {}
+        retire = [x for x in prev.get("retire", []) if isinstance(x, str)] \
+            if isinstance(prev.get("retire"), list) else []
+        old_login = prev.get("login") if isinstance(prev.get("login"), str) else None
+        if old_login and (not active or old_login != me):
+            # Opted out, ended or a new login: take our old status down, once.
+            if old_login not in retire:
+                retire.append(old_login)
+            prev = {}
+        if active:
+            retire = [x for x in retire if x != me]
+        for who in list(retire):
+            try:
+                delete_ref(run, path, who)
+                retire.remove(who)
+            except ShareError as e:
+                errors.append(f"{project}: {e}")
+        prev = {**prev, "retire": retire}
+        last[path] = prev
+        if active:
             doc_teams = sorted(g["teams"], key=lambda x: x.get("started") or 0)
             body = json.dumps(doc_teams, sort_keys=True)
             digest = hashlib.sha256(body.encode()).hexdigest()
             needs = hashlib.sha256(json.dumps([x["needs_you"] for x in doc_teams], sort_keys=True)
                                    .encode()).hexdigest()
-            prev = last.get(path) if isinstance(last.get(path), dict) else {}
             gap = t - (prev.get("t") if isinstance(prev.get("t"), int) else 0)
-            due = (not prev or prev.get("needs") != needs or prev.get("login") != me
+            due = (not prev.get("login") or prev.get("needs") != needs or prev.get("login") != me
                    or (gap >= PUSH_GAP_MS and (prev.get("hash") != digest or gap >= KEEPALIVE_MS)))
             if due:
                 try:
                     push(run, path, me, {"version": 1, "generated": t, "teams": doc_teams, "history": []})
-                    last[path] = {"t": t, "hash": digest, "needs": needs, "login": me}
+                    last[path] = {"t": t, "hash": digest, "needs": needs, "login": me, "retire": retire}
                 except ShareError as e:
                     errors.append(f"{project}: {e}")
         try:
