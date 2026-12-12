@@ -99,7 +99,10 @@ class RecordHookTests(unittest.TestCase):
         self.assertEqual(sorted(data["hooks"]), sorted(EVENTS))
         for event, groups in data["hooks"].items():
             self.assertEqual(len(groups), 1, event)
-            self.assertNotIn("matcher", groups[0], event)
+            if event == "PostToolUse":  # only Bash and MCP tools can produce output
+                self.assertEqual(groups[0]["matcher"], "Bash|mcp__.*")
+            else:
+                self.assertNotIn("matcher", groups[0], event)
             self.assertEqual(groups[0]["hooks"], [{"type": "command", "command": COMMAND,
                                                     "async": True, "timeout": 10}], event)
 

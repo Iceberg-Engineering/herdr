@@ -79,6 +79,20 @@ class ExtractTests(unittest.TestCase):
         for args in ((None, None, None), ("Bash", "x", 3), ("Bash", {"command": 5}, {}), ("", {}, [])):
             self.assertEqual(extract(*args), [])
 
+    def test_ssh_remote_and_global_options(self):
+        err = "To ssh://github.com/o/r.git\n * [new branch]      b -> b\n"
+        self.assertEqual(bash("git -c x=y push origin b", stderr=err)[0]["url"], "https://github.com/o/r/tree/b")
+        self.assertEqual(len(bash("gh -R o/r pr create -t x", "https://github.com/o/r/pull/4\n")), 1)
+        self.assertEqual(len(bash("gh --repo o/r pr create", "https://github.com/o/r/pull/4\n")), 1)
+        self.assertEqual(bash("gh pr list; echo pr create", "https://github.com/o/r/pull/4\n"), [])
+        out = bash("git -C /x commit -m m", "[detached HEAD 6eaf886] fix: on a detached head\n")
+        self.assertEqual(out[0]["label"], "6eaf886 fix: on a detached head")
+
+    def test_copilot_page_tool_name(self):
+        out = extract("claude-artifacts-publish_version", {"title": "T"},
+                      {"textResultForLlm": "https://claude.ai/artifact/Q1"})
+        self.assertEqual(out[0]["label"], "T")
+
     def test_labels_are_bounded(self):
         out = bash("git commit -m x", "[b abcdef0] " + "x" * 500 + "\n")
         self.assertLessEqual(len(out[0]["label"]), 120)

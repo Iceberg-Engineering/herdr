@@ -816,7 +816,7 @@ class OutputTests(StateBase):
                         "toolResult": {"resultType": "success", "textResultForLlm": PR_OUT}}, "copilot")
         self.assertEqual(ev["tool_response"]["textResultForLlm"], PR_OUT)
 
-    def test_outputs_after_a_closed_plan_show_with_no_plan(self):
+    def test_output_after_the_plan_is_done_belongs_to_that_feature(self):
         repo = self.repo()
         self.replay(repo, FULL_RUN[:2])
         with open(os.path.join(repo, "docs", "plans", "2026-12-11-daily-limit.md"), "w") as f:
@@ -824,6 +824,14 @@ class OutputTests(StateBase):
         record(post_bash(repo, "gh pr create", PR_OUT), NOW + 5000, self.sdir)
         team = build_snapshot(self.sdir, NOW + 6000)["teams"][0]
         self.assertEqual([o["label"] for o in team["outputs"]], ["r #7"])
+        record(payload("07_stop", repo), NOW + 7000, self.sdir)
+        snap = build_snapshot(self.sdir, NOW + 8000)
+        self.assertEqual([o["label"] for o in snap["history"][0]["outputs"]], ["r #7"])
+        self.assertEqual(snap["teams"][0]["outputs"], [])
+        # After the history entry, new output belongs to no plan.
+        record(post_bash(repo, "gh pr create", "https://github.com/o/r/pull/8\n"), NOW + 9000, self.sdir)
+        team = build_snapshot(self.sdir, NOW + 10_000)["teams"][0]
+        self.assertEqual([o["label"] for o in team["outputs"]], ["r #8"])
 
     def test_post_tool_use_without_output_writes_nothing(self):
         repo = self.repo()

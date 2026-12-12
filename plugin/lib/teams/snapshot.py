@@ -129,6 +129,8 @@ def _team_entry(s: dict) -> dict:
     team = load_team(repo)
     found = active_plan(repo, team.plans_dir) if team and team.plans_dir else None
     rel, st = found if found else (None, None)
+    # With no active plan, the last plan's output stays in view until its history entry is written.
+    shown = rel if rel else (s.get("plan") if s.get("plan") != s.get("plan_recorded") else None)
     return {
         "tool": s.get("tool") or "claude",
         "session_id": s["session_id"], "project": s["project"], "repo": repo,
@@ -144,7 +146,7 @@ def _team_entry(s: dict) -> dict:
         "tokens": session_tokens(s),
         "members": _members(s, team),
         # What this feature produced (all of it when no plan is active); local only, never shared.
-        "outputs": named([o for o in s.get("outputs") or [] if isinstance(o, dict) and o.get("plan") == rel], team),
+        "outputs": named([o for o in s.get("outputs") or [] if isinstance(o, dict) and o.get("plan") == shown], team),
     }
 
 
