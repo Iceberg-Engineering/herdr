@@ -50,14 +50,13 @@ export function layoutColumns(columns, width) {
   const ordered = [...cols.filter((c) => c.wide), ...cols.filter((c) => !c.wide)];
   const out = [];
   let x = 0;
-  let overflow = false;
   for (const c of ordered) {
     const cw = c.wide ? WIDE : NARROW;
-    if (x + cw > w) { overflow = true; continue; }
     out.push({ ...c, x, w: cw });
     x += cw + GAP;
   }
-  return { columns: out, overflow };
+  const lastEnd = out.length ? x - GAP : 0;
+  return { columns: out, overflow: lastEnd > w };
 }
 
 function buildRows(t, needs, now) {
@@ -83,9 +82,10 @@ function buildRows(t, needs, now) {
 
 function buildColumn(t, owner, here, now) {
   if (!isObj(t)) return null;
-  const nn = isObj(t.needs_you) && str(t.needs_you.member) !== "" || isObj(t.needs_you) && str(t.needs_you.question) !== ""
+  const nn = isObj(t.needs_you) && (str(t.needs_you.member) !== "" || str(t.needs_you.question) !== "")
     ? { member: str(t.needs_you.member), question: str(t.needs_you.question) } : null;
   const checkObj = isObj(t.checks) ? t.checks : {};
+  // check.ok: true = passed, false = failed, null = pending or unknown
   const checks = Object.entries(checkObj).map(([name, v]) => ({
     name, ok: v === "passed" ? true : v === "failed" ? false : null,
   }));
@@ -127,7 +127,7 @@ export function buildView(status, remote, here, now, width) {
     for (const r of Array.isArray(remote) ? remote : []) {
       if (!isObj(r) || !isObj(r.status)) continue;
       const gen = num(r.status.generated);
-      if (gen === null || t - gen > REMOTE_MAX_AGE) continue;
+      if (gen === null || t - gen > REMOTE_MAX_AGE || gen - t > 60000) continue;
       const login = str(r.login) || "?";
       for (const team of teamsOf(r.status)) {
         const c = buildColumn(team, login, folders, t);
