@@ -38,60 +38,73 @@ export default class Team extends View {
     this.height = 0;
     this.status = null;
     this.remote = [];
-    this.clock = null; // the one 1 s timer handle, only while a member is working
+    this.seq = 0;
+    this.watching = false;
     if (this.fx || checking()) return;
     this.reload(cx);
-    // Watch the state folder (never created); the 10 s timer covers a missed
-    // change and a missing folder.
-    cx.spawn(async (cx) => {
-      for (;;) {
-        try { await watchFolder(this.stateDir()); } catch { break; }
-        this.reload(cx);
-      }
+    this.watch(cx);
+    // The 10 s timer covers a missed change and retries a watch that could not start.
+    cx.timer.every(10000, (cx) => {
+      if (window()?.visible !== false) { this.reload(cx); if (!this.watching) this.watch(cx); }
     });
-    cx.timer.every(10000, (cx) => { if (window()?.visible !== false) this.reload(cx); });
+    // The clock only moves the "3m" labels, so it ticks only while a member works.
+    cx.timer.every(1000, (cx) => {
+      if (window()?.visible !== false && this.working()) cx.notify();
+    });
   }
 
   stateDir() { return `${home()}/.local/state/herdr-teams`; }
 
+  view() {
+    let folders = [];
+    try { folders = hereFolders(spaces(), panes(), focused()); } catch { folders = []; }
+    return buildView(this.status, this.remote, { folders }, Date.now(), this.width);
+  }
+
+  working() {
+    try { return this.view().columns.some((c) => c.rows.some((r) => r.state === "working")); } catch { return false; }
+  }
+
+  // Watch the state folder (never created). A missing folder throws and an
+  // empty result means the watch was released: stop and let the timer retry.
+  watch(cx) {
+    if (this.watching) return;
+    this.watching = true;
+    cx.spawn(async (cx) => {
+      try {
+        for (;;) {
+          const changed = await watchFolder(this.stateDir());
+          if (!Array.isArray(changed) || changed.length === 0) break;
+          this.reload(cx);
+        }
+      } catch { /* no folder yet */ }
+      this.watching = false;
+    });
+  }
+
   reload(cx) {
+    const seq = ++this.seq;
     cx.spawn(async (cx) => {
       try {
         const dir = this.stateDir();
-        let text = null;
-        try { text = await readTextFile(`${dir}/status.json`); } catch { text = null; }
-        const status = parseStatus(text, this.status);
+        // undefined = the read threw (keep last good); null = file absent (no data).
+        const read = async (path) => { try { return await readTextFile(path); } catch { return undefined; } };
+        const status = parseStatus(await read(`${dir}/status.json`), this.status);
         let names = [];
         try { names = (await fs.readdir(`${dir}/remote`)).filter((n) => n.endsWith(".json")).sort(); } catch { names = []; }
         const old = new Map(this.remote.map((r) => [r.name, r]));
         const remote = [];
         for (const n of names) {
-          let t = null;
-          try { t = await readTextFile(`${dir}/remote/${n}`); } catch { t = null; }
           const prev = old.get(n);
-          const v = parseStatus(t, prev ? prev.data : null);
+          const v = parseStatus(await read(`${dir}/remote/${n}`), prev ? prev.data : null);
           if (v && typeof v.login === "string" && v.status) remote.push({ name: n, data: v, login: v.login, status: v.status });
         }
-        const sig = JSON.stringify([status, remote.map((r) => r.data)]);
-        if (sig !== this.sig) {
-          this.sig = sig;
-          this.status = status;
-          this.remote = remote;
-        }
-        cx.notify(); // the "3m" labels move with the clock even when nothing changed
+        if (seq !== this.seq) return; // a newer reload started; its result wins
+        this.status = status;
+        this.remote = remote;
+        cx.notify();
       } catch { /* keep what we have */ }
     });
-  }
-
-  // Run the 1 s clock timer only while some member is working.
-  syncClock(cx, view) {
-    const working = view.columns.some((c) => c.rows.some((r) => r.state === "working"));
-    if (working && !this.clock) {
-      this.clock = cx.timer.every(1000, (cx) => { if (window()?.visible !== false) cx.notify(); });
-    } else if (!working && this.clock) {
-      this.clock.cancel();
-      this.clock = null;
-    }
   }
 
   root() {
@@ -111,10 +124,7 @@ export default class Team extends View {
       const here = { folders: Array.isArray(fx.here) ? fx.here : [] };
       view = buildView(fx.status, fx.remote, here, fx.now, this.width);
     } else {
-      let folders = [];
-      try { folders = hereFolders(spaces(), panes(), focused()); } catch { folders = []; }
-      view = buildView(this.status, this.remote, { folders }, Date.now(), this.width);
-      if (!checking()) this.syncClock(cx, view);
+      view = this.view();
     }
     if (view.empty) return this.root().child(div().text_color(t.dim).child("No teams running"));
     const strip = h_flex().id("team-cols").flex_1().min_h(0).w_full().items_start().gap(GAP)

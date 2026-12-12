@@ -144,10 +144,13 @@ export function buildView(status, remote, here, now, width) {
   }
 }
 
-// Parse status/remote file text. Half-written or invalid JSON keeps lastGood;
-// a missing file (null) means no data.
+// Parse status/remote file text.
+//   null      the file is absent: no data (the recorder writes atomically).
+//   undefined the read itself threw: keep lastGood.
+//   invalid or non-object JSON: keep lastGood.
 export function parseStatus(text, lastGood) {
-  if (text === null || text === undefined) return null;
+  if (text === null) return null;
+  if (text === undefined) return lastGood;
   try {
     const v = JSON.parse(text);
     return isObj(v) ? v : lastGood;
