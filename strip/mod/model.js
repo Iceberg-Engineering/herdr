@@ -5,6 +5,8 @@ export const GAP = 8;
 export const REMOTE_MAX_AGE = 10 * 60 * 1000;
 
 const PHASES = ["planning", "building", "checking", "done"];
+// Row order inside a column: the ones that need attention first.
+const ROW_RANK = { needs: 0, failed: 1, waiting: 2, working: 3 };
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const str = (v) => (typeof v === "string" ? v : "");
 const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -77,7 +79,7 @@ function buildRows(t, needs, now) {
       state: status === "failed" ? "failed" : isNeeds ? "needs" : status,
     });
   }
-  return rows;
+  return rows.sort((a, b) => ROW_RANK[a.state] - ROW_RANK[b.state]); // stable
 }
 
 function buildColumn(t, owner, here, now) {
