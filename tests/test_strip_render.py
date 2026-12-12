@@ -1,0 +1,117 @@
+import json
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+MOD = os.path.join(ROOT, "strip", "mod")
+FIXTURES = os.path.join(ROOT, "strip", "fixtures")
+HAVE_HERDR = shutil.which("herdr-app") is not None
+
+WRAPPER = """import Real from "./team.js";
+const FIXTURE = %s;
+export default class extends Real { init(_p, cx) { super.init(FIXTURE, cx); } }
+"""
+
+
+def spec(fixture=None, props=None):
+    """--print-spec of a temp mod whose main.js feeds fixture props to the real view."""
+    tmp = tempfile.mkdtemp(prefix="strip-render-")
+    try:
+        dst = os.path.join(tmp, "team")
+        shutil.copytree(MOD, dst)
+        if fixture is not None:
+            with open(os.path.join(FIXTURES, fixture)) as f:
+                status = json.load(f)
+            p = {"status": status, "here": ["/home/linus/dev/herdr"],
+                 "now": status.get("generated", 1800000000000), "width": 1200, "sel": None}
+            p.update(props or {})
+            os.rename(os.path.join(dst, "main.js"), os.path.join(dst, "team.js"))
+            with open(os.path.join(dst, "main.js"), "w") as f:
+                f.write(WRAPPER % json.dumps(p))
+        r = subprocess.run(["herdr-app", "check", dst, "--print-spec"],
+                           capture_output=True, text=True, timeout=60)
+        return r.returncode, r.stdout + r.stderr
+    finally:
+        shutil.rmtree(tmp, True)
+
+
+def theme_value(name):
+    """Real theme colour, read via a tiny probe mod."""
+    tmp = tempfile.mkdtemp(prefix="strip-theme-")
+    try:
+        dst = os.path.join(tmp, "probe")
+        os.makedirs(dst)
+        with open(os.path.join(dst, "main.js"), "w") as f:
+            f.write('import { View, div } from "gpui-kit";\nimport { theme } from "herdr";\n'
+                    'export default class extends View { render() { return div().id("p").child'
+                    '("THEME=" + JSON.stringify(theme().%s)); } }\n' % name)
+        r = subprocess.run(["herdr-app", "check", dst, "--print-spec"],
+                           capture_output=True, text=True, timeout=60)
+        m = re.search(r'THEME=\\?"([^"\\]+)\\?"', r.stdout)
+        return m.group(1) if m else None
+    finally:
+        shutil.rmtree(tmp, True)
+
+
+@unittest.skipUnless(HAVE_HERDR, "herdr-app not installed")
+class RenderTests(unittest.TestCase):
+    def test_render_one_team(self):
+        code, out = spec("one-team.json")
+        self.assertEqual(code, 0, out)
+        self.assertIn("herdr", out)
+        self.assertIn("review", out)
+        self.assertIn("tests ✓", out)
+        self.assertIn("Dana", out)
+        self.assertIn("(developer)", out)
+        self.assertNotIn("Quinn", out)  # idle members are hidden
+        self.assertEqual(len(re.findall(r'phase-seg-\d"', out)), 4, out)
+        self.assertIn('"col-s0"', out)
+
+    def test_render_needs_you_amber(self):
+        amber = theme_value("blocked")
+        self.assertTrue(amber)
+        code, out = spec("needs-you.json")
+        self.assertEqual(code, 0, out)
+        lines = out.splitlines()
+        i = next(n for n, l in enumerate(lines) if '"col-s0"' in l)
+        self.assertIn(".border_l", lines[i])
+        self.assertIn(amber, lines[i])
+
+    def test_render_failed_red(self):
+        red = theme_value("ansi1")
+        code, out = spec("one-team.json", {"status": {"teams": [{
+            "session_id": "f1", "project": "p", "phase": "building",
+            "checks": {"tests": "failed"}, "members": []}]}})
+        self.assertEqual(code, 0, out)
+        line = next(l for l in out.splitlines() if '"col-f1"' in l)
+        self.assertIn(red, line)
+        self.assertIn("tests ✗", out)
+
+    def test_render_remote_owner_narrow(self):
+        now = 1800000000000
+        code, out = spec("empty.json", {"remote": [{"login": "kim", "status": {
+            "generated": now, "teams": [{"session_id": "r1", "project": "far", "phase": "planning",
+                                         "members": [{"id": "a", "name": "Ada", "status": "working"}]}]}}]})
+        self.assertEqual(code, 0, out)
+        self.assertIn("far · kim", out)
+        self.assertIn('"col-kim:r1"', out)
+        self.assertIn(".w[Number(120.0)]", out)
+        self.assertNotIn("Ada", out)  # narrow columns show no member rows
+
+    def test_render_empty(self):
+        code, out = spec("empty.json")
+        self.assertEqual(code, 0, out)
+        self.assertIn("No teams running", out)
+
+    def test_render_no_props(self):
+        code, out = spec()
+        self.assertEqual(code, 0, out)
+        self.assertIn("No teams running", out)
+
+
+if __name__ == "__main__":
+    unittest.main()
