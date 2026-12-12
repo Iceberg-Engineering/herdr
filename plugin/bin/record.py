@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Claude Code / Copilot CLI hook: record team activity and rewrite status.json.
 
-Usage: record.py [--tool claude|copilot]   (default claude; payload on stdin)
+Usage: record.py [--tool claude|copilot] [--event <HookEvent>]
+  (default claude; payload on stdin). --event names the event when the payload
+  has no hook_event_name (Copilot's SubagentStart sends none).
 
 Never prints, never fails: output goes to devnull, every error is swallowed and
 the process always exits 0 (Copilot denies the tool call when a PreToolUse hook
@@ -27,13 +29,14 @@ try:
     from teams.state import record, state_dir
 
     args = sys.argv[1:]
-    tool = "claude"
-    if len(args) == 2 and args[0] == "--tool" and args[1] in ("claude", "copilot"):
-        tool = args[1]
+    opts = dict(zip(args[0::2], args[1::2]))
+    tool = opts.get("--tool")
+    tool = tool if tool in ("claude", "copilot") else "claude"
     event = json.loads(sys.stdin.buffer.read().decode("utf-8"))
     now_ms = int(time.time() * 1000)
     sdir = state_dir()
-    record(event, now_ms, sdir, tool, after=lambda: write_snapshot_locked(sdir, now_ms))
+    record(event, now_ms, sdir, tool, after=lambda: write_snapshot_locked(sdir, now_ms),
+           event_name=opts.get("--event"))
 except BaseException:
     pass
 

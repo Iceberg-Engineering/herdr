@@ -160,10 +160,16 @@ def _sessions(sdir: str) -> list[dict]:
     return out
 
 
+def _unused(s: dict) -> bool:
+    """A Copilot session that never got a main-session prompt and ran no
+    sub-agent (a bare start, a leftover from a manual test) is no team yet."""
+    return is_copilot(s) and not s.get("prompted") and not s["runs"]
+
+
 def build_snapshot(sdir: str, now_ms: int) -> dict:
     teams = []
     for s in _sessions(sdir):
-        if now_ms - int(s.get("last_event") or 0) > STALE_MS:
+        if now_ms - int(s.get("last_event") or 0) > STALE_MS or _unused(s):
             continue
         try:
             teams.append(_team_entry(s))

@@ -8,6 +8,7 @@ and sub-agent names in `copilot_agents`).
 Layout under state_dir():
   lock                     fcntl lock taken for every read-modify-write
   sessions/<session>.json  one session (see _new_session)
+  aliases.json             Copilot sub-agent id -> root session id (see _resolve_sid)
   history.json             finished plans, oldest first
   status.json              snapshot for the Herdr strip (snapshot.py)
 """
@@ -35,6 +36,11 @@ DEFAULT_SUBAGENT = "general-purpose"
 TOOLS = ("claude", "copilot")
 LOCK_WAIT_S = 2.0
 LOCK_POLL_S = 0.05
+EVENT_RE = re.compile(r"^[A-Za-z]{1,64}$")
+# Copilot agent types that say nothing about which member runs: its name says more.
+GENERIC_TYPES = ("general-purpose", "custom", "agent")
+ALIAS_KEEP_MS = 7 * 24 * 3_600_000
+TASK_MAX = 120
 CAMEL_KEYS = {"sessionId": "session_id", "hookEventName": "hook_event_name",
               "toolName": "tool_name", "toolArgs": "tool_input",
               "agentId": "agent_id", "agentType": "agent_type",
@@ -123,7 +129,8 @@ def normalize(event: dict, tool: str) -> dict:
     Claude Code payloads pass through unchanged. Copilot CLI payloads lose their
     `timestamp` (the recorder keeps its own clock), get camelCase keys renamed
     (only where the snake_case key is absent), `agent_name` as `agent_type`
-    when that is missing, and a JSON-string `tool_input` parsed. Nothing is
+    when that is missing or generic (GENERIC_TYPES), and a JSON-string
+    `tool_input` parsed. Nothing is
     invented: no transcript path is added, and a camelCase payload without
     `hookEventName` keeps no event name."""
     if tool != "copilot" or not isinstance(event, dict):
@@ -137,7 +144,8 @@ def normalize(event: dict, tool: str) -> dict:
         if key != k and key in event:
             continue
         ev[key] = v
-    if not ev.get("agent_type") and isinstance(ev.get("agent_name"), str) and ev["agent_name"]:
+    if (not ev.get("agent_type") or ev.get("agent_type") in GENERIC_TYPES) \
+            and isinstance(ev.get("agent_name"), str) and ev["agent_name"]:
         ev["agent_type"] = ev["agent_name"]
     inp = ev.get("tool_input")
     if isinstance(inp, str):
@@ -255,11 +263,51 @@ def _subagent_transcript(s: dict, ev: dict, aid: str) -> str | None:
 
 def _sub_run(s: dict, aid: str, atype, now_ms: int, ev: dict) -> dict:
     run = s["runs"].get(aid)
+    good = isinstance(atype, str) and atype
     if run is None:
         run = _run(now_ms, "working", _subagent_transcript(s, ev, aid))
-        run["type"] = atype if isinstance(atype, str) and atype else "agent"
+        run["type"] = atype if good else "agent"
         s["runs"][aid] = run
+    elif is_copilot(s) and good and atype not in GENERIC_TYPES \
+            and run.get("type") in (*GENERIC_TYPES, None):
+        # A Copilot sub-agent's own events say "general-purpose"; its
+        # SubagentStart names the member.
+        run["type"] = atype
     return run
+
+
+def _first_line(text) -> str | None:
+    if not isinstance(text, str):
+        return None
+    line = next((ln.strip() for ln in text.splitlines() if ln.strip()), "")
+    return line[:TASK_MAX] or None
+
+
+def _apply_copilot_sub(s: dict, ev: dict, name, aid: str, atype, now_ms: int) -> bool:
+    """Events a Copilot sub-agent fires as if it were a session (prompt, stop,
+    session start/end) touch only its run, never the parent's turn. True when
+    handled here."""
+    if name == "UserPromptSubmit":
+        run = _sub_run(s, aid, atype, now_ms, ev)
+        _set_status(run, "working", now_ms)
+        if run.get("task") is None:
+            run["task"] = _first_line(ev.get("prompt"))
+        return True
+    if name == "SessionStart":
+        _sub_run(s, aid, atype, now_ms, ev)
+        return True
+    if name == "Stop":
+        run = _sub_run(s, aid, atype, now_ms, ev)
+        _set_status(run, "waiting", now_ms)
+        return True
+    if name == "SessionEnd":
+        run = _sub_run(s, aid, atype, now_ms, ev)
+        if run.get("ended") is None:
+            run["status"] = "done"
+            run["status_at"] = now_ms
+            run["ended"] = now_ms
+        return True
+    return False
 
 
 def _fill_task(s: dict, stype: str, description) -> bool:
@@ -333,9 +381,15 @@ def _apply(sdir: str, s: dict, ev: dict, now_ms: int) -> None:
         if found:
             s["plan"] = found[0]
 
+    if aid and is_copilot(s) and _apply_copilot_sub(s, ev, name, aid, atype, now_ms):
+        return
     if name == "SessionStart":
         _set_status(main, "waiting", now_ms)
+        if is_copilot(s) and _first_line(ev.get("initial_prompt")):
+            s["prompted"] = True
     elif name == "UserPromptSubmit":
+        if aid is None and is_copilot(s):
+            s["prompted"] = True
         if not _stale(main, now_ms):
             main["turn_started_at"] = now_ms
             s["pending"] = []
@@ -395,18 +449,72 @@ def _apply(sdir: str, s: dict, ev: dict, now_ms: int) -> None:
                 run["ended"] = now_ms
 
 
-def record(event: dict, now_ms: int, sdir: str, tool: str = "claude", after=None) -> bool:
+def _valid_sid(sid) -> bool:
+    return isinstance(sid, str) and bool(SID_RE.match(sid)) and sid not in (".", "..")
+
+
+def _aliases(sdir: str) -> dict:
+    data = read_json(os.path.join(sdir, "aliases.json"), {})
+    return data if isinstance(data, dict) else {}
+
+
+def _alias_root(aliases: dict, sid: str) -> str:
+    seen = set()
+    while sid not in seen:
+        seen.add(sid)
+        a = aliases.get(sid)
+        nxt = a.get("session") if isinstance(a, dict) else None
+        if not _valid_sid(nxt):
+            break
+        sid = nxt
+    return sid
+
+
+def _resolve_sid(ev: dict, aliases: dict):
+    """The session a Copilot event belongs to. A sub-agent fires its own events
+    with session_id = its agent_id (or none) and parent_agent_id = its parent:
+    those go to the parent's root session (via aliases for nested sub-agents,
+    else the parent id itself)."""
+    sid = ev.get("session_id")
+    aid = ev.get("agent_id")
+    parent = ev.get("parent_agent_id")
+    if _valid_sid(parent) and (sid is None or sid == aid):
+        sid = parent
+    return _alias_root(aliases, sid) if _valid_sid(sid) else sid
+
+
+def _remember_alias(sdir: str, aliases: dict, ev: dict, sid: str, now_ms: int) -> None:
+    """Record a Copilot sub-agent's root session so its own children resolve."""
+    aid = ev.get("agent_id")
+    if not _valid_sid(aid) or aid == sid or not _valid_sid(ev.get("parent_agent_id")):
+        return
+    cur = aliases.get(aid)
+    if isinstance(cur, dict) and cur.get("session") == sid:
+        return
+    keep = {k: v for k, v in aliases.items()
+            if isinstance(v, dict) and now_ms - int(v.get("at") or 0) <= ALIAS_KEEP_MS}
+    keep[aid] = {"session": sid, "at": now_ms}
+    write_json(os.path.join(sdir, "aliases.json"), keep)
+
+
+def record(event: dict, now_ms: int, sdir: str, tool: str = "claude", after=None,
+           event_name: str | None = None) -> bool:
     """Apply one hook payload from `tool` (claude or copilot). False when nothing
     was written, also when the state lock stayed taken for LOCK_WAIT_S. `after()`,
     if given, runs once the session is written, still under the same lock (the
-    hook writes status.json there, so one lock wait bounds it). May raise."""
+    hook writes status.json there, so one lock wait bounds it). `event_name`
+    (the hook's --event) is used when the payload names no event. May raise."""
     if not isinstance(event, dict):
         return False
     tool = tool if tool in TOOLS else "claude"
     event = normalize(event, tool)
-    sid = event.get("session_id")
+    if not event.get("hook_event_name") and isinstance(event_name, str) \
+            and EVENT_RE.match(event_name):
+        event = dict(event, hook_event_name=event_name)
+    copilot = tool == "copilot"
+    sid = _resolve_sid(event, _aliases(sdir)) if copilot else event.get("session_id")
     cwd = event.get("cwd")
-    if not isinstance(sid, str) or not SID_RE.match(sid) or sid in (".", ".."):
+    if not _valid_sid(sid):
         return False
     path = session_path(sdir, sid)
     repo = find_repo_root(cwd) if isinstance(cwd, str) and cwd else None
@@ -415,6 +523,15 @@ def record(event: dict, now_ms: int, sdir: str, tool: str = "claude", after=None
         return False
     try:
         with locked(sdir):
+            if copilot:
+                aliases = _aliases(sdir)
+                sid = _resolve_sid(event, aliases)
+                if not _valid_sid(sid):
+                    return False
+                path = session_path(sdir, sid)
+                if not in_team and not os.path.exists(path):
+                    return False
+                _remember_alias(sdir, aliases, event, sid, now_ms)
             s = read_json(path, None)
             if not isinstance(s, dict) or "main" not in s:
                 if not in_team:

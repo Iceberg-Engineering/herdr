@@ -15,7 +15,8 @@ RECORD = os.path.join(ROOT, "plugin", "bin", "record.py")
 HOOKS = os.path.join(ROOT, "plugin", "hooks", "hooks.json")
 COPILOT_HOOKS = os.path.join(ROOT, "plugin", "copilot-hooks.json")
 COMMAND = 'python3 -I "${CLAUDE_PLUGIN_ROOT}/bin/record.py" --tool claude || true'
-COPILOT_COMMAND = 'python3 -I "${PLUGIN_ROOT}/bin/record.py" --tool copilot || true'
+COPILOT_COMMAND = 'python3 -I "${PLUGIN_ROOT}/bin/record.py" --tool copilot --event %s || true'
+SUB_PAYLOADS = os.path.join(ROOT, "tests", "fixtures", "payloads_copilot_sub")
 EVENTS = ["SessionStart", "UserPromptSubmit", "PreToolUse", "SubagentStart",
           "SubagentStop", "Stop", "Notification", "SessionEnd"]
 
@@ -141,9 +142,9 @@ class RecordHookTests(unittest.TestCase):
 
     def test_tool_copilot_flag(self):
         repo = self.repo()
-        ev = payload("01_session_start", repo)
-        r = self.run_record(json.dumps(ev), args=("--tool", "copilot"))
-        self.assertEqual((r.returncode, r.stdout, r.stderr), (0, b"", b""))
+        for name in ("01_session_start", "02_user_prompt"):
+            r = self.run_record(json.dumps(payload(name, repo)), args=("--tool", "copilot"))
+            self.assertEqual((r.returncode, r.stdout, r.stderr), (0, b"", b""))
         with open(os.path.join(self.sdir, "status.json"), encoding="utf-8") as f:
             self.assertEqual(json.load(f)["teams"][0]["tool"], "copilot")
 
@@ -153,8 +154,9 @@ class RecordHookTests(unittest.TestCase):
         self.assertEqual(data["version"], 1)
         self.assertEqual(sorted(data["hooks"]), sorted(EVENTS))
         for event, entries in data["hooks"].items():
-            self.assertEqual(entries, [{"type": "command", "bash": COPILOT_COMMAND,
+            self.assertEqual(entries, [{"type": "command", "bash": COPILOT_COMMAND % event,
                                         "timeoutSec": 5}], event)
+            self.assertTrue(entries[0]["bash"].endswith(" --event %s || true" % event), event)
             self.assertNotIn("async", entries[0], event)
 
     def test_every_hook_command_ends_with_or_true(self):
@@ -167,6 +169,27 @@ class RecordHookTests(unittest.TestCase):
         self.assertEqual(len(copilot), len(EVENTS))
         for cmd in claude + copilot:
             self.assertTrue(cmd.endswith(" || true"), cmd)
+
+    def test_copilot_sub_agent_folds_into_parent(self):
+        repo = self.repo()
+        steps = [("01_session_start", "SessionStart"), ("02_user_prompt", "UserPromptSubmit"),
+                 ("03_subagent_start", "SubagentStart"),
+                 ("04_sub_user_prompt", "UserPromptSubmit")]
+        for name, event in steps:
+            ev = payload(name, repo, payloads=SUB_PAYLOADS)
+            r = self.run_record(json.dumps(ev), args=("--tool", "copilot", "--event", event))
+            self.assertEqual((r.returncode, r.stdout, r.stderr), (0, b"", b""), name)
+        self.assertEqual(os.listdir(os.path.join(self.sdir, "sessions")), ["m1.json"])
+        with open(os.path.join(self.sdir, "status.json"), encoding="utf-8") as f:
+            teams = json.load(f)["teams"]
+        self.assertEqual(len(teams), 1)
+        ada = next(m for m in teams[0]["members"] if m["id"] == "ada")
+        self.assertEqual(ada["status"], "working")
+
+    def test_bad_args_still_exit_zero(self):
+        for args in (("--event",), ("--event", "../x"), ("--tool",), ("--x", "y", "z")):
+            r = self.run_record("{}", args=args)
+            self.assertEqual((r.returncode, r.stdout, r.stderr), (0, b"", b""), args)
 
     def test_copilot_command_exits_zero_without_plugin_root(self):
         with open(COPILOT_HOOKS, encoding="utf-8") as f:
