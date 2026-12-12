@@ -59,7 +59,7 @@ Tokens count input, cache writes and output, not cache reads. Claude Code tokens
 
 ## Herdr strip
 
-A Herdr mod that shows your running teams as a strip of columns (phase, parts, checks, tokens, members and what they are doing), with a detail panel and a live feed per member. It reads the `status.json` the hooks write (see State).
+A Herdr mod that shows your running teams as a strip of columns (phase, parts, checks, tokens, members and what they are doing), with a detail panel and a live feed per member. It reads the `status.json` the hooks write (see State). Amber means you need to act, so it marks only your own teams; a teammate's team that needs them shows a "waiting on <login>" note instead.
 
 Install: run `python3 strip/install.py` from this repo (`--dry-run` shows what it would do). It copies the mod to `~/.config/herdr-app/mods/team/` and writes `~/.config/herdr-app/layouts/team.json`, a copy of the `main` layout with the strip added next to the tabs. It never touches `main.json`, and refuses to overwrite a `team.json` it did not write. Then switch to it:
 

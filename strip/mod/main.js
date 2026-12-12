@@ -285,7 +285,7 @@ export default class Team extends View {
   }
 
   column(c, t) {
-    const edge = c.needsYou ? colors().needs : c.failed ? colors().failed : t.border;
+    const edge = c.needsYou && !c.owner ? colors().needs : c.failed ? colors().failed : t.border;
     const col = v_flex().id("col-" + c.key).flex_none().w(c.w).h_full().min_h(0).overflow_hidden()
       .gap(2).px(6).py(1).border_l(3).border_color(edge).rounded(3)
       .when(this.sel === c.key, (el) => el.bg(t.selected))
@@ -295,7 +295,7 @@ export default class Team extends View {
       .child(this.featureLine(c, t));
     if (c.wide) {
       const { shown, more } = fitRows(c.rows, rowSlots(this.height));
-      col.children(shown.map((r) => this.row(r, t)));
+      col.children(shown.map((r) => this.row(r, t, !!c.owner)));
       if (more > 0) col.child(div().text_size(11).text_color(t.dim).child("+" + more + " more"));
     }
     return col;
@@ -308,7 +308,10 @@ export default class Team extends View {
       .when(c.wide, (el) => el
         .child(div().flex_none().text_size(11).text_color(t.dim).child(c.time))
         .child(div().flex_none().text_size(11).text_color(t.dim).child(c.tokens)));
-    return v_flex().gap(3).child(top).child(this.phaseBar(c, t));
+    return v_flex().gap(3).child(top)
+      .when(c.waitingOn !== null, (el) => el.child(
+        div().text_size(11).text_color(colors().needs).child("waiting on " + c.waitingOn)))
+      .child(this.phaseBar(c, t));
   }
 
   phaseBar(c, t) {
@@ -330,8 +333,8 @@ export default class Team extends View {
       .children(checks);
   }
 
-  row(r, t) {
-    const color = r.state === "needs" ? colors().needs : r.state === "failed" ? colors().failed
+  row(r, t, remote) {
+    const color = r.state === "needs" && !remote ? colors().needs : r.state === "failed" ? colors().failed
       : r.state === "working" ? colors().working : t.dim;
     return h_flex().gap(6).min_w(0).text_size(11)
       .child(div().flex_none().text_color(color).child(r.name + (r.role ? " (" + r.role + ")" : "")))
@@ -356,7 +359,7 @@ export default class Team extends View {
       .child(div().flex_none().text_size(11).text_color(t.dim)
         .child("started " + h.started + " by " + h.startedBy + " · " + h.time + " · " + h.tokens + " tok"));
     const body = v_flex().id("detail-body").flex_1().min_h(0).w_full().overflow_y_scrollbar().gap(8).pt(4)
-      .child(this.section("Team (all members)", t).children(d.members.map((m, i) => this.memberRow(m, i, t))))
+      .child(this.section("Team (all members)", t).children(d.members.map((m, i) => this.memberRow(m, i, t, !!c.owner))))
       .child(this.featureSection(c, d, t));
     if (d.recent.length) {
       body.child(this.section("Recent features", t).children(d.recent.map((r) => h_flex().gap(8).min_w(0).text_size(11)
@@ -414,17 +417,18 @@ export default class Team extends View {
     return h_flex().gap(2).w_full().children(steps);
   }
 
-  memberRow(m, i, t) {
-    const color = m.state === "needs" ? colors().needs : m.state === "failed" ? colors().failed
+  memberRow(m, i, t, remote) {
+    const needs = m.state === "needs" && !remote;
+    const color = needs ? colors().needs : m.state === "failed" ? colors().failed
       : m.state === "working" ? colors().working : t.dim;
     const quiet = m.state === "idle" || m.state === "done";
     return h_flex().id("member-" + i).gap(8).cursor_pointer().hover((s) => s.bg(t.hover))
       .on_click((_e, cx) => this.openFeed(m, cx)).min_w(0).text_size(11)
       .child(div().flex_none().w(6).h(6).rounded_full().bg(color))
-      .child(div().flex_none().text_color(m.state === "needs" ? colors().needs : quiet ? t.dim : t.foreground).child(m.name))
+      .child(div().flex_none().text_color(needs ? colors().needs : quiet ? t.dim : t.foreground).child(m.name))
       .child(div().flex_none().text_color(t.dim).child(m.role))
       .child(div().flex_none().text_color(t.dim).child(m.model))
-      .child(div().flex_1().min_w(0).truncate().text_color(m.state === "needs" ? colors().needs : quiet ? t.dim : t.foreground)
+      .child(div().flex_1().min_w(0).truncate().text_color(needs ? colors().needs : quiet ? t.dim : t.foreground)
         .child(m.text))
       .child(div().flex_none().text_color(t.dim).child(m.time))
       .child(div().flex_none().text_color(t.dim).child(m.tokens));
