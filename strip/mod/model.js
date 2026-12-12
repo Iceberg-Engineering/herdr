@@ -189,6 +189,22 @@ function clock(ms) {
   return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
 }
 
+// The transcript path a member's feed can read, else null (Copilot, remote runners).
+export function feedPath(v) {
+  return typeof v === "string" && v !== "" ? v : null;
+}
+
+const FEED_KINDS = ["read", "edit", "run", "output", "say"];
+
+// Rows for the feed view from the helper's stdout; null when it is not a JSON list.
+export function parseFeed(text) {
+  let v;
+  try { v = JSON.parse(text); } catch { return null; }
+  if (!Array.isArray(v)) return null;
+  return v.filter((e) => isObj(e) && FEED_KINDS.includes(e.kind) && typeof e.text === "string")
+    .map((e) => ({ kind: e.kind, label: e.kind, text: e.text, time: num(e.t) === null ? "–" : clock(e.t) }));
+}
+
 function detailMember(m, needs, now) {
   const status = str(m.status) || "idle";
   const isNeeds = needs !== null && status !== "done" && (needs.member === m.id || needs.member === m.name);
@@ -197,7 +213,7 @@ function detailMember(m, needs, now) {
   const text = isNeeds && needs.question ? 'needs you: "' + needs.question + '"'
     : str(m.task) || str(m.step) || (status === "waiting" || status === "idle" ? status : "");
   return {
-    name: str(m.name) || str(m.id), role: str(m.role),
+    name: str(m.name) || str(m.id), role: str(m.role), transcript: feedPath(m.transcript),
     model: str(m.model) || (RUNNERS.includes(m.runner) ? m.runner : "–"),
     text,
     time: started === null ? "–" : fmtTime((ended ?? now) - started),
