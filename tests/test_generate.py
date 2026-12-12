@@ -28,6 +28,7 @@ Hardware.
 KIM_COPILOT = f'''---
 name: "kim"
 description: "Kim (reviewer). Review."
+model: claude-opus-5.5
 include-custom-instructions: true
 ---
 {NOTE}
@@ -73,8 +74,17 @@ class GenerateTests(unittest.TestCase):
         self.assertNotIn("isolation", files[".github/agents/ulla.agent.md"])
         self.assertNotIn("isolation", files[".claude/agents/kim.md"])
         self.assertNotIn("isolation", files[".claude/agents/borje.md"])
-        self.assertNotIn("model:", files[".github/agents/ulla.agent.md"])
+        self.assertIn("model: claude-sonnet-5.5", files[".github/agents/ulla.agent.md"])
         self.assertIn("model: opus", files[".claude/agents/kim.md"])
+
+    def test_copilot_model_per_tier(self):
+        from teams.teamfile import COPILOT_TIER_MODEL
+        self.assertEqual(COPILOT_TIER_MODEL, {"strong": "claude-opus-5.5",
+                                              "balanced": "claude-sonnet-5.5",
+                                              "fast": "claude-haiku-5.5"})
+        files = render(self.repo())
+        self.assertIn("model: claude-opus-5.5", files[".github/agents/borje.agent.md"])
+        self.assertNotIn("model: opus", files[".github/agents/borje.agent.md"])
 
     def test_non_host_member_files(self):
         files = render(self.repo())

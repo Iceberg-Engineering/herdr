@@ -7,7 +7,7 @@ import os
 
 from .planstatus import active_plan
 from .state import counts_tokens, is_copilot, locked, read_json, session_tokens, write_json
-from .teamfile import TIER_MODEL, load_team
+from .teamfile import COPILOT_TIER_MODEL, TIER_MODEL, load_team
 
 VERSION = 1
 STALE_MS = 12 * 3_600_000
@@ -114,7 +114,8 @@ def _members(s: dict, team) -> list[dict]:
         m = known.get(mid)
         if m:
             runner = m.runner or "host"
-            model = TIER_MODEL.get(m.tier) if runner == "host" and s.get("tool") != "copilot" else None
+            models = COPILOT_TIER_MODEL if s.get("tool") == "copilot" else TIER_MODEL
+            model = models.get(m.tier) if runner == "host" else None
             out.append(_member(mid, m.name, m.role, model, run,
                                runner, counted, copilot))
         else:
