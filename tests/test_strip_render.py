@@ -146,6 +146,20 @@ class RenderTests(unittest.TestCase):
         self.assertNotIn("docs/plans/x.md", out)
         self.assertNotIn('"plan-link"', out)
 
+    def test_render_stale_sel_shows_strip(self):
+        code, out = spec("one-team.json", {"sel": "gone"})
+        self.assertEqual(code, 0, out)
+        self.assertIn('"col-s0"', out)
+        self.assertNotIn("← all projects", out)
+
+    def test_render_detail_plan_escape_no_link(self):
+        code, out = spec("one-team.json", {"sel": "s0", "status": {"teams": [{
+            "session_id": "s0", "project": "p", "repo": "/home/linus/dev/herdr",
+            "plan": "../../etc/passwd", "members": []}]}})
+        self.assertEqual(code, 0, out)
+        self.assertIn("← all projects", out)
+        self.assertNotIn('"plan-link"', out)
+
     def test_render_empty(self):
         code, out = spec("empty.json")
         self.assertEqual(code, 0, out)

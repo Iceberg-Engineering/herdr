@@ -201,7 +201,7 @@ test("test_detail_members_include_idle", () => {
   const q = d.members[2];
   assert.equal(q.state, "idle");
   assert.equal(q.role, "tester");
-  assert.equal(q.model, "host"); // no model: the runner name
+  assert.equal(q.model, "–"); // host runner, no model
   assert.equal(q.time, "–");
   assert.equal(q.text, "idle");
   assert.equal(d.members[1].text, "Write model");
@@ -224,8 +224,11 @@ test("detail model falls back to runner then dash", () => {
   const t = { members: [
     { id: "a", name: "A", model: "opus", runner: "host", status: "idle" },
     { id: "b", name: "B", model: null, runner: "codex", status: "idle" },
-    { id: "c", name: "C", status: "idle" }] };
-  assert.deepEqual(m.buildDetail(t, [], NOW).members.map((r) => r.model), ["opus", "codex", "–"]);
+    { id: "c", name: "C", status: "idle" },
+    { id: "d", name: "D", model: null, runner: "host", status: "idle" },
+    { id: "e", name: "E", runner: "antigravity", status: "idle" },
+    { id: "f", name: "F", runner: "weird", status: "idle" }] };
+  assert.deepEqual(m.buildDetail(t, [], NOW).members.map((r) => r.model), ["opus", "codex", "–", "–", "antigravity", "–"]);
 });
 
 test("test_detail_needs_you_question", () => {
@@ -282,4 +285,20 @@ test("worktrees relative to the repo parent", () => {
   assert.deepEqual(m.parseWorktrees(out, "/home/u/dev/herdr/"),
     ["herdr", "herdr/.worktrees/x", "/elsewhere/y"]);
   assert.deepEqual(m.parseWorktrees(null, "/r"), []);
+});
+
+test("resolve plan under repo", () => {
+  assert.equal(m.resolveUnder("/r/repo", "docs/plans/p.md"), "/r/repo/docs/plans/p.md");
+  assert.equal(m.resolveUnder("/r/repo/", "./docs/../docs/p.md"), "/r/repo/docs/p.md");
+  assert.equal(m.resolveUnder("/r/repo", "/r/repo/docs/p.md"), "/r/repo/docs/p.md");
+  assert.equal(m.resolveUnder("/r/repo", "/etc/passwd"), null);
+  assert.equal(m.resolveUnder("/r/repo", "/r/repo2/x.md"), null);
+  assert.equal(m.resolveUnder("/r/repo", "../other/x.md"), null);
+  assert.equal(m.resolveUnder("/r/repo", "docs/../../repo2/x.md"), null);
+  assert.equal(m.resolveUnder("/r/repo", "docs/p\0.md"), null);
+  assert.equal(m.resolveUnder("/r/repo", "."), null);
+  assert.equal(m.resolveUnder("/r/repo", ""), null);
+  assert.equal(m.resolveUnder("", "x.md"), null);
+  assert.equal(m.resolveUnder("relative", "x.md"), null);
+  assert.equal(m.resolveUnder(null, null), null);
 });
