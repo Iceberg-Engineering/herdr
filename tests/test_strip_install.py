@@ -56,6 +56,8 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(sha(self.main), before)
         for name in os.listdir(MOD):
+            if not name.endswith((".js", ".json", ".py", ".svg", ".png")):
+                continue
             self.assertTrue(os.path.exists(os.path.join(self.herdr, "mods", "team", name)))
         with open(os.path.join(self.herdr, "mods", "team", "mod.json")) as f:
             self.assertEqual(json.load(f), {"place": "none", "title": "Team"})
@@ -68,7 +70,8 @@ class InstallTests(unittest.TestCase):
             inst = json.load(f)
         self.assertEqual(inst["installed_by"], "herdr-teams")
         self.assertEqual(inst["layout"], "team")
-        self.assertEqual(inst["files"], sorted(os.listdir(MOD)))
+        self.assertEqual(inst["files"], sorted(n for n in os.listdir(MOD)
+                                               if n.endswith((".js", ".json", ".py", ".svg", ".png"))))
         self.assertEqual(team["cloned_from"]["name"], "main")
         kids = [c["id"] for c in find(team, "work")["children"]]
         i = kids.index("tabs")
@@ -177,6 +180,29 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(r.returncode, 1)
         self.assertEqual(self.snapshot(), before)
         self.assertFalse(os.path.exists(self.team))
+
+    def test_copies_only_mod_source_files(self):
+        junk = [os.path.join(MOD, "__pycache__"), os.path.join(MOD, ".hidden.js"),
+                os.path.join(MOD, "notes.txt"), os.path.join(MOD, "sub.js")]
+        self.addCleanup(shutil.rmtree, junk[0], True)
+        os.makedirs(junk[0])
+        with open(os.path.join(junk[0], "helper.cpython-311.pyc"), "w") as f:
+            f.write("x")
+        os.makedirs(junk[3])  # a directory with a source-like name
+        self.addCleanup(shutil.rmtree, junk[3], True)
+        for p in junk[1:3]:
+            with open(p, "w") as f:
+                f.write("x")
+            self.addCleanup(os.remove, p)
+        r = run("--herdr", self.herdr)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        dst = os.path.join(self.herdr, "mods", "team")
+        got = set(os.listdir(dst))
+        for bad in ("__pycache__", ".hidden.js", "notes.txt", "sub.js"):
+            self.assertNotIn(bad, got)
+        self.assertIn("main.js", got)
+        with open(os.path.join(dst, "install.json")) as f:
+            self.assertNotIn("__pycache__", json.load(f)["files"])
 
     def test_dry_run_writes_nothing(self):
         before = self.snapshot()
