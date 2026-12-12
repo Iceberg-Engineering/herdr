@@ -143,3 +143,31 @@ export function buildView(status, remote, here, now, width) {
     return { empty: true, columns: [], overflow: false };
   }
 }
+
+// Parse status/remote file text. Half-written or invalid JSON keeps lastGood;
+// a missing file (null) means no data.
+export function parseStatus(text, lastGood) {
+  if (text === null || text === undefined) return null;
+  try {
+    const v = JSON.parse(text);
+    return isObj(v) ? v : lastGood;
+  } catch {
+    return lastGood;
+  }
+}
+
+// Live folders of the terminals in the shown space: the focused space, else
+// the active one; panes whose tab belongs to that space.
+export function hereFolders(spaces, panes, focused) {
+  const sp = Array.isArray(spaces) ? spaces : [];
+  const id = isObj(focused) && typeof focused.space === "string" ? focused.space
+    : (sp.find((s) => s && s.active) || {}).id;
+  const space = sp.find((s) => s && s.id === id);
+  if (!space || !Array.isArray(space.tabs) || !Array.isArray(panes)) return [];
+  const tabs = new Set(space.tabs.map((t) => t && t.id));
+  const out = [];
+  for (const p of panes) {
+    if (p && tabs.has(p.tab) && typeof p.cwd === "string" && p.cwd && !out.includes(p.cwd)) out.push(p.cwd);
+  }
+  return out;
+}
