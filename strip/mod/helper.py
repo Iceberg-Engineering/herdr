@@ -339,6 +339,8 @@ def valid_login(s: str) -> bool:
 
 
 def delete_ref(run: Runner, repo: str, login: str) -> None:
+    if not valid_login(login):
+        raise ShareError(f"refusing to delete the ref of a bad login {login[:40]!r}")
     try:
         run.git(repo, "push", "--quiet", "--no-verify", "origin", f":{REF_NS}{login}")
     except ShareError as e:
@@ -447,9 +449,10 @@ def share(state: str) -> str | None:
         g = groups.get(path)
         active = bool(g and g["teams"])
         prev = last.get(path) if isinstance(last.get(path), dict) else {}
-        retire = [x for x in prev.get("retire", []) if isinstance(x, str)] \
+        retire = [x for x in prev.get("retire", []) if isinstance(x, str) and valid_login(x)] \
             if isinstance(prev.get("retire"), list) else []
-        old_login = prev.get("login") if isinstance(prev.get("login"), str) else None
+        old_login = prev.get("login") if isinstance(prev.get("login"), str) and valid_login(prev["login"]) \
+            else None
         if old_login and (not active or old_login != me):
             # Opted out, ended or a new login: take our old status down, once.
             if old_login not in retire:
