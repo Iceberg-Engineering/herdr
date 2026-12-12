@@ -12,6 +12,7 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 MOD_SRC = os.path.join(HERE, "mod")
 MARKER = "herdr-teams"
+MOD_EXT = (".js", ".json", ".py", ".svg", ".png")
 BLOCK = {"id": "team", "type": "block", "size": {"px": 104}, "min": 60, "max": 420,
          "content": {"mod": "team"}}
 
@@ -55,6 +56,14 @@ def build_layout(main, version):
         if k == "id":
             out["cloned_from"] = {"name": "main", "version": version}
     return out
+
+
+def mod_files():
+    """Regular source files of the mod; no directories, dotfiles or __pycache__."""
+    return sorted(n for n in os.listdir(MOD_SRC)
+                  if not n.startswith(".") and n.endswith(MOD_EXT)
+                  and os.path.isfile(os.path.join(MOD_SRC, n))
+                  and not os.path.islink(os.path.join(MOD_SRC, n)))
 
 
 def read_json(path):
@@ -111,7 +120,7 @@ def main():
             return fail(f"{team_path} exists and was not written by this installer; nothing written")
     if not version:
         print("warning: main version not found; cloned_from left out", file=sys.stderr)
-    new_files = sorted(os.listdir(MOD_SRC))
+    new_files = mod_files()
     stale = [f for f in (previous or []) if f not in new_files
              and f != "install.json" and os.path.lexists(os.path.join(mod_dst, f))]
     pre = "would " if a.dry_run else ""
