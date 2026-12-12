@@ -133,8 +133,9 @@ class RenderTests(unittest.TestCase):
             "phase": "building", "members": members}]}})
         self.assertEqual(code, 0, out)
         self.assertEqual(len(re.findall(r'text "Mem\d \(', out)), 0)  # no role -> no parens
-        self.assertEqual(len(re.findall(r'text "Mem\d"', out)), 3, out)
-        self.assertIn('text "+3 more"', out)
+        # unknown height: 2 slots -> fitRows shows max(1, 2-1) = 1 row + "+5 more"
+        self.assertEqual(len(re.findall(r'text "Mem\d"', out)), 1, out)
+        self.assertIn('text "+5 more"', out)
 
     def test_render_needs_member_listed_last_visible(self):
         members = [{"id": "m%d" % i, "name": "Mem%d" % i, "status": "working"} for i in range(5)]
@@ -143,8 +144,9 @@ class RenderTests(unittest.TestCase):
             "session_id": "n1", "project": "nd", "phase": "building",
             "needs_you": {"member": "late", "question": "ok?"}, "members": members}]}})
         self.assertEqual(code, 0, out)
-        self.assertIn('text "Late"', out)
-        self.assertIn('text "+3 more"', out)
+        self.assertIn('text "Late"', out)  # needs row sorts first, so it is the one shown
+        self.assertNotIn('text "Mem0"', out)
+        self.assertIn('text "+5 more"', out)
 
     def test_render_detail_back_button(self):
         code, out = spec("needs-you.json", {"sel": "s0"})
