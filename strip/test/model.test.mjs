@@ -76,16 +76,62 @@ test("remote marked and stale dropped", () => {
 });
 
 test("many teams layout", () => {
-  const s = fx("many");
-  const v = m.buildView(s, [], { folders: ["/home/linus/dev/proj3", "/home/linus/dev/proj7"] }, NOW, 900);
+  const v = m.buildView(fx("many"), [], { folders: ["/home/linus/dev/proj3", "/home/linus/dev/proj7"] }, NOW, 900);
+  assert.equal(v.columns.length, 10);
   assert.equal(v.overflow, true);
-  assert.ok(v.columns.length < 10);
-  for (const c of v.columns) assert.ok(c.w >= (c.wide ? 220 : 120));
-  assert.ok(v.columns.filter((c) => c.wide).length === 2);
+  assert.equal(v.columns.filter((c) => c.wide).length, 2);
   assert.ok(v.columns[0].wide && v.columns[1].wide);
-  for (let i = 1; i < v.columns.length; i++) assert.ok(v.columns[i].x >= v.columns[i - 1].x + v.columns[i - 1].w + 8);
-  const last = v.columns[v.columns.length - 1];
-  assert.ok(last.x + last.w <= 900);
+  for (const c of v.columns) assert.ok(c.w >= (c.wide ? 220 : 120));
+  for (let i = 1; i < v.columns.length; i++) {
+    assert.ok(v.columns[i].x > v.columns[i - 1].x);
+    assert.ok(v.columns[i].x >= v.columns[i - 1].x + v.columns[i - 1].w + 8);
+  }
+});
+
+test("needs-you teams at narrow width stay wide", () => {
+  const s = fx("needs-you");
+  s.teams = [0, 1, 2, 3, 4].map((i) => ({ ...s.teams[0], session_id: "n" + i, last_event: NOW - i }));
+  const v = m.buildView(s, [], none, NOW, 600);
+  assert.equal(v.columns.length, 5);
+  assert.ok(v.columns.every((c) => c.wide && c.w >= 220));
+  assert.equal(v.overflow, true);
+  for (const w of [0, NaN, "x", undefined]) assert.equal(m.buildView(s, [], none, NOW, w).columns.length, 5);
+});
+
+test("remote generated in the future or missing is dropped", () => {
+  const mk = (g) => { const s = fx("one-team"); if (g !== undefined) s.generated = g; else delete s.generated; return s; };
+  const r = (g) => m.buildView(null, [{ login: "a", status: mk(g) }], none, NOW, 900).columns.length;
+  assert.equal(r(NOW + 120000), 0);
+  assert.equal(r(NOW + 30000), 1);
+  assert.equal(r(undefined), 0);
+});
+
+test("check ok is null for pending or unknown", () => {
+  const s = fx("one-team");
+  s.teams[0].checks = { review: "pending", lint: "weird", tests: "passed" };
+  const c = m.buildView(s, [], none, NOW, 900).columns[0];
+  assert.deepEqual(c.checks.map((x) => x.ok), [null, null, true]);
+  assert.equal(c.failed, false);
+});
+
+test("a failing check alone sets failed", () => {
+  const s = fx("one-team");
+  s.teams[0].checks = { tests: "failed" };
+  const c = m.buildView(s, [], none, NOW, 900).columns[0];
+  assert.equal(c.phase, 2);
+  assert.equal(c.failed, true);
+});
+
+test("done member hidden", () => {
+  const s = fx("one-team");
+  s.teams[0].members[1].status = "done";
+  const c = m.buildView(s, [], none, NOW, 900).columns[0];
+  assert.deepEqual(c.rows.map((r) => r.name), ["Börje"]);
+});
+
+test("needs-you member is a row when waiting", () => {
+  const c = m.buildView(fx("needs-you"), [], none, NOW, 900).columns[0];
+  assert.ok(c.rows.some((r) => r.name === "Dana" && r.state === "needs"));
 });
 
 test("null tokens and runner", () => {
@@ -101,7 +147,7 @@ test("bad status inputs", () => {
     assert.equal(typeof v.empty, "boolean");
     assert.ok(Array.isArray(v.columns));
   }
-  assert.equal(m.buildView(null, [], none, NOW, 900).empty, true);
+  for (const s of [null, {}, { teams: "x" }]) assert.equal(m.buildView(s, [], none, NOW, 900).empty, true);
   assert.equal(m.buildView(fx("empty"), [], none, NOW, 900).empty, true);
   assert.throws(() => JSON.parse(readFileSync(new URL("../fixtures/half.json", import.meta.url), "utf8")));
 });
