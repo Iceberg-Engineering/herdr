@@ -113,7 +113,7 @@ Ask Börje: `Have one of the team members list the files in the repo root (read-
 jq '[.teams[] | {tool, members: [.members[] | {id, status, has_task: (.task != null)}]}]' ~/.local/state/herdr-teams/status.json
 ```
 
-You should see that member (with its task) in the team, running or done.
+You should see that member (with its task) in the team, running or done, and exactly one team per Copilot session: the sub-agent must not show up as a team of its own (`jq '[.teams[] | select(.tool == "copilot")] | length' ~/.local/state/herdr-teams/status.json` gives 1 with one Copilot session open).
 
 Result:
 

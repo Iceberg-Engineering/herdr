@@ -2,6 +2,10 @@
 
 Every plugin release adds an entry here, even a one-line "No base changes." entry; the top heading must equal the plugin version.
 
+## 0.1.3
+
+No base changes. Copilot CLI sub-agents now show as members of their parent session's team instead of each appearing as a separate empty team.
+
 ## 0.1.2
 
 No base changes. Copilot CLI teams now show tokens, read from Copilot's session log (`session-state/<session_id>/events.jsonl`); `create-team` first checks that the folder is a git repo and offers `git init`.
