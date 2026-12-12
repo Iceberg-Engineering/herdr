@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "generated": 1800000000000,
+  "user": "linus",
+  "teams": [
+    {
+      "tool": "claude",
+      "session_id": "s0",
+      "project": "herdr",
+      "repo": "/home/linus/dev/herdr",
+      "kind": "team",
+      "started_by": "linus",
+      "started": 1799996400000,
+      "last_event": 1800000000000,
+      "ended": null,
+      "branch": "main",
+      "feature": "Feature",
+      "phase": "checking",
+      "plan": "docs/plans/p.md",
+      "parts": {
+        "total": 4,
+        "done": 2
+      },
+      "checks": {
+        "review": "failed",
+        "tests": "passed"
+      },
+      "needs_you": {
+        "member": "dev",
+        "question": "Ship with the failing lint?"
+      },
+      "finish": null,
+      "tokens": 45000,
+      "members": [
+        {
+          "id": "main",
+          "name": "Börje",
+          "role": "lead",
+          "model": null,
+          "runner": "host",
+          "status": "waiting",
+          "task": null,
+          "step": null,
+          "started": 1799996400000,
+          "ended": null,
+          "tokens": 5000,
+          "transcript": null
+        },
+        {
+          "id": "dev",
+          "name": "Dana",
+          "role": "developer",
+          "model": null,
+          "runner": "host",
+          "status": "waiting",
+          "task": null,
+          "step": "Question",
+          "started": 1799999400000,
+          "ended": null,
+          "tokens": 900,
+          "transcript": null
+        }
+      ]
+    }
+  ],
+  "history": []
+}

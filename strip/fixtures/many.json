@@ -1,0 +1,392 @@
+{
+  "version": 1,
+  "generated": 1800000000000,
+  "user": "linus",
+  "teams": [
+    {
+      "tool": "claude",
+      "session_id": "s0",
+      "project": "proj0",
+      "repo": "/home/linus/dev/proj0",
+      "kind": "team",
+      "started_by": "linus",
+      "started": 1799996400000,
+      "last_event": 1800000000000,
+      "ended": null,
+      "branch": "main",
+      "feature": "Feature",
+      "phase": "planning",
+      "plan": "docs/plans/p.md",
+      "parts": {
+        "total": 4,
+        "done": 2
+      },
+      "checks": null,
+      "needs_you": null,
+      "finish": null,
+      "tokens": 45000,
+      "members": [
+        {
+          "id": "main",
+          "name": "Börje",
+          "role": "lead",
+          "model": null,
+          "runner": "host",
+          "status": "working",
+          "task": "Coordinate",
+          "step": null,
+          "started": 1799996400000,
+          "ended": null,
+          "tokens": 12400,
+          "transcript": null
+        }
+      ]
+    },
+    {
+      "tool": "claude",
+      "session_id": "s1",
+      "project": "proj1",
+      "repo": "/home/linus/dev/proj1",
+      "kind": "team",
+      "started_by": "linus",
+      "started": 1799996400000,
+      "last_event": 1799999999000,
+      "ended": null,
+      "branch": "main",
+      "feature": "Feature",
+      "phase": "building",
+      "plan": "docs/plans/p.md",
+      "parts": {
+        "total": 4,
+        "done": 2
+      },
+      "checks": null,
+      "needs_you": null,
+      "finish": null,
+      "tokens": 45000,
+      "members": [
+        {
+          "id": "main",
+          "name": "Börje",
+          "role": "lead",
+          "model": null,
+          "runner": "host",
+          "status": "working",
+          "task": "Coordinate",
+          "step": null,
+          "started": 1799996400000,
+          "ended": null,
+          "tokens": 12400,
+          "transcript": null
+        }
+      ]
+    },
+    {
+      "tool": "claude",
+      "session_id": "s2",
+      "project": "proj2",
+      "repo": "/home/linus/dev/proj2",
+      "kind": "team",
+      "started_by": "linus",
+      "started": 1799996400000,
+      "last_event": 1799999998000,
+      "ended": null,
+      "branch": "main",
+      "feature": "Feature",
+      "phase": "checking",
+      "plan": "docs/plans/p.md",
+      "parts": {
+        "total": 4,
+        "done": 2
+      },
+      "checks": null,
+      "needs_you": null,
+      "finish": null,
+      "tokens": 45000,
+      "members": [
+        {
+          "id": "main",
+          "name": "Börje",
+          "role": "lead",
+          "model": null,
+          "runner": "host",
+          "status": "working",
+          "task": "Coordinate",
+          "step": null,
+          "started": 1799996400000,
+          "ended": null,
+          "tokens": 12400,
+          "transcript": null
+        }
+      ]
+    },
+    {
+      "tool": "claude",
+      "session_id": "s3",
+      "project": "proj3",
+      "repo": "/home/linus/dev/proj3",
+      "kind": "team",
+      "started_by": "linus",
+      "started": 1799996400000,
+      "last_event": 1799999997000,
+      "ended": null,
+      "branch": "main",
+      "feature": "Feature",
+      "phase": "done",
+      "plan": "docs/plans/p.md",
+      "parts": {
+        "total": 4,
+        "done": 2
+      },
+      "checks": null,
+      "needs_you": null,
+      "finish": null,
+      "tokens": 45000,
+      "members": [
+        {
+          "id": "main",
+          "name": "Börje",
+          "role": "lead",
+          "model": null,
+          "runner": "host",
+          "status": "working",
+          "task": "Coordinate",
+          "step": null,
+          "started": 1799996400000,
+          "ended": null,
+          "tokens": 12400,
+          "transcript": null
+        }
+      ]
+    },
+    {
+      "tool": "claude",
+      "session_id": "s4",
+      "project": "proj4",
+      "repo": "/home/linus/dev/proj4",
+      "kind": "team",
+      "started_by": "linus",
+      "started": 1799996400000,
+      "last_event": 1799999996000,
+      "ended": null,
+      "branch": "main",
+      "feature": null,
+      "phase": null,
+      "plan": null,
+      "parts": null,
+      "checks": null,
+      "needs_you": null,
+      "finish": null,
+      "tokens": 45000,
+      "members": [
+        {
+          "id": "main",
+          "name": "Börje",
+          "role": "lead",
+          "model": null,
+          "runner": "host",
+          "status": "working",
+          "task": "Coordinate",
+          "step": null,
+          "started": 1799996400000,
+          "ended": null,
+          "tokens": 12400,
+          "transcript": null
+        }
+      ]
+    },
+    {
+      "tool": "claude",
+      "session_id": "s5",
+      "project": "proj5",
+      "repo": "/home/linus/dev/proj5",
+      "kind": "team",
+      "started_by": "linus",
+      "started": 1799996400000,
+      "last_event": 1799999995000,
+      "ended": null,
+      "branch": "main",
+      "feature": "Feature",
+      "phase": "planning",
+      "plan": "docs/plans/p.md",
+      "parts": {
+        "total": 4,
+        "done": 2
+      },
+      "checks": null,
+      "needs_you": null,
+      "finish": null,
+      "tokens": 45000,
+      "members": [
+        {
+          "id": "main",
+          "name": "Börje",
+          "role": "lead",
+          "model": null,
+          "runner": "host",
+          "status": "working",
+          "task": "Coordinate",
+          "step": null,
+          "started": 1799996400000,
+          "ended": null,
+          "tokens": 12400,
+          "transcript": null
+        }
+      ]
+    },
+    {
+      "tool": "claude",
+      "session_id": "s6",
+      "project": "proj6",
+      "repo": "/home/linus/dev/proj6",
+      "kind": "team",
+      "started_by": "linus",
+      "started": 1799996400000,
+      "last_event": 1799999994000,
+      "ended": null,
+      "branch": "main",
+      "feature": "Feature",
+      "phase": "building",
+      "plan": "docs/plans/p.md",
+      "parts": {
+        "total": 4,
+        "done": 2
+      },
+      "checks": null,
+      "needs_you": null,
+      "finish": null,
+      "tokens": 45000,
+      "members": [
+        {
+          "id": "main",
+          "name": "Börje",
+          "role": "lead",
+          "model": null,
+          "runner": "host",
+          "status": "working",
+          "task": "Coordinate",
+          "step": null,
+          "started": 1799996400000,
+          "ended": null,
+          "tokens": 12400,
+          "transcript": null
+        }
+      ]
+    },
+    {
+      "tool": "claude",
+      "session_id": "s7",
+      "project": "proj7",
+      "repo": "/home/linus/dev/proj7",
+      "kind": "team",
+      "started_by": "linus",
+      "started": 1799996400000,
+      "last_event": 1799999993000,
+      "ended": null,
+      "branch": "main",
+      "feature": "Feature",
+      "phase": "checking",
+      "plan": "docs/plans/p.md",
+      "parts": {
+        "total": 4,
+        "done": 2
+      },
+      "checks": null,
+      "needs_you": null,
+      "finish": null,
+      "tokens": 45000,
+      "members": [
+        {
+          "id": "main",
+          "name": "Börje",
+          "role": "lead",
+          "model": null,
+          "runner": "host",
+          "status": "working",
+          "task": "Coordinate",
+          "step": null,
+          "started": 1799996400000,
+          "ended": null,
+          "tokens": 12400,
+          "transcript": null
+        }
+      ]
+    },
+    {
+      "tool": "claude",
+      "session_id": "s8",
+      "project": "proj8",
+      "repo": "/home/linus/dev/proj8",
+      "kind": "team",
+      "started_by": "linus",
+      "started": 1799996400000,
+      "last_event": 1799999992000,
+      "ended": null,
+      "branch": "main",
+      "feature": "Feature",
+      "phase": "done",
+      "plan": "docs/plans/p.md",
+      "parts": {
+        "total": 4,
+        "done": 2
+      },
+      "checks": null,
+      "needs_you": null,
+      "finish": null,
+      "tokens": 45000,
+      "members": [
+        {
+          "id": "main",
+          "name": "Börje",
+          "role": "lead",
+          "model": null,
+          "runner": "host",
+          "status": "working",
+          "task": "Coordinate",
+          "step": null,
+          "started": 1799996400000,
+          "ended": null,
+          "tokens": 12400,
+          "transcript": null
+        }
+      ]
+    },
+    {
+      "tool": "claude",
+      "session_id": "s9",
+      "project": "proj9",
+      "repo": "/home/linus/dev/proj9",
+      "kind": "team",
+      "started_by": "linus",
+      "started": 1799996400000,
+      "last_event": 1799999991000,
+      "ended": null,
+      "branch": "main",
+      "feature": null,
+      "phase": null,
+      "plan": null,
+      "parts": null,
+      "checks": null,
+      "needs_you": null,
+      "finish": null,
+      "tokens": 45000,
+      "members": [
+        {
+          "id": "main",
+          "name": "Börje",
+          "role": "lead",
+          "model": null,
+          "runner": "host",
+          "status": "working",
+          "task": "Coordinate",
+          "step": null,
+          "started": 1799996400000,
+          "ended": null,
+          "tokens": 12400,
+          "transcript": null
+        }
+      ]
+    }
+  ],
+  "history": []
+}

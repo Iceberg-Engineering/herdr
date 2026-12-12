@@ -1,7 +1,107 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import * as model from "../mod/model.js";
+import { readFileSync } from "node:fs";
+import * as m from "../mod/model.js";
 
-test("model loads under node", () => {
-  assert.equal(typeof model, "object");
+const fx = (n) => JSON.parse(readFileSync(new URL(`../fixtures/${n}.json`, import.meta.url), "utf8"));
+const NOW = 1_800_000_000_000;
+const none = { folders: [] };
+
+test("model has no host imports", () => {
+  const src = readFileSync(new URL("../mod/model.js", import.meta.url), "utf8");
+  assert.doesNotMatch(src, /gpui-kit|herdr/);
+});
+
+test("fmt", () => {
+  assert.equal(m.fmtTokens(812), "812");
+  assert.equal(m.fmtTokens(12400), "12.4k");
+  assert.equal(m.fmtTokens(1234567), "1.2M");
+  assert.equal(m.fmtTokens(null), "–");
+  assert.equal(m.fmtTime(45000), "45s");
+  assert.equal(m.fmtTime(720000), "12m");
+  assert.equal(m.fmtTime(11100000), "3h 05m");
+});
+
+test("phase index", () => {
+  assert.deepEqual(["planning", "building", "checking", "done"].map(m.phaseIndex), [1, 2, 3, 4]);
+  assert.equal(m.phaseIndex("stopped"), "stopped");
+  assert.equal(m.phaseIndex(null), null);
+});
+
+test("is here", () => {
+  assert.equal(m.isHere("/a/b", ["/a/b/c"]), true);
+  assert.equal(m.isHere("/a/b", ["/a/b"]), true);
+  assert.equal(m.isHere("/a/b", ["/a/bc"]), false);
+  assert.equal(m.isHere("/a/b", []), false);
+});
+
+test("wide rules", () => {
+  const s = fx("one-team");
+  assert.equal(m.buildView(s, [], none, NOW, 900).columns[0].wide, false);
+  assert.equal(m.buildView(s, [], { folders: ["/home/linus/dev/herdr/sub"] }, NOW, 900).columns[0].wide, true);
+  const n = m.buildView(fx("needs-you"), [], none, NOW, 900).columns[0];
+  assert.equal(n.wide, true);
+  assert.equal(n.needsYou.member, "dev");
+  assert.equal(n.rows.find((r) => r.name === "Dana").state, "needs");
+});
+
+test("idle hidden", () => {
+  const c = m.buildView(fx("one-team"), [], none, NOW, 900).columns[0];
+  assert.deepEqual(c.rows.map((r) => r.name), ["Börje", "Dana"]);
+  assert.equal(c.rows[1].tokens, "812");
+  assert.equal(c.rows[1].time, "12m");
+});
+
+test("failed and amber", () => {
+  assert.equal(m.buildView(fx("one-team"), [], none, NOW, 900).columns[0].failed, false);
+  assert.equal(m.buildView(fx("needs-you"), [], none, NOW, 900).columns[0].failed, true);
+  const s = fx("one-team");
+  s.teams[0].phase = "stopped";
+  const c = m.buildView(s, [], none, NOW, 900).columns[0];
+  assert.equal(c.failed, true);
+  assert.equal(c.phase, "stopped");
+  const f = fx("one-team");
+  f.teams[0].members[1].status = "failed";
+  const c2 = m.buildView(f, [], none, NOW, 900).columns[0];
+  assert.equal(c2.failed, true);
+  assert.equal(c2.rows[1].state, "failed");
+});
+
+test("remote marked and stale dropped", () => {
+  const fresh = { ...fx("one-team"), generated: NOW - 60000 };
+  const stale = { ...fx("one-team"), generated: NOW - 11 * 60000 };
+  const v = m.buildView(null, [{ login: "ann", status: fresh }, { login: "bob", status: stale }], none, NOW, 900);
+  assert.equal(v.columns.length, 1);
+  assert.equal(v.columns[0].owner, "ann");
+});
+
+test("many teams layout", () => {
+  const s = fx("many");
+  const v = m.buildView(s, [], { folders: ["/home/linus/dev/proj3", "/home/linus/dev/proj7"] }, NOW, 900);
+  assert.equal(v.overflow, true);
+  assert.ok(v.columns.length < 10);
+  for (const c of v.columns) assert.ok(c.w >= (c.wide ? 220 : 120));
+  assert.ok(v.columns.filter((c) => c.wide).length === 2);
+  assert.ok(v.columns[0].wide && v.columns[1].wide);
+  for (let i = 1; i < v.columns.length; i++) assert.ok(v.columns[i].x >= v.columns[i - 1].x + v.columns[i - 1].w + 8);
+  const last = v.columns[v.columns.length - 1];
+  assert.ok(last.x + last.w <= 900);
+});
+
+test("null tokens and runner", () => {
+  const c = m.buildView(fx("copilot"), [], none, NOW, 900).columns[0];
+  assert.equal(c.tokens, "–");
+  assert.ok(c.rows.every((r) => r.tokens === "–"));
+  assert.equal(c.rows[1].text, "Awaiting review");
+});
+
+test("bad status inputs", () => {
+  for (const s of [null, undefined, {}, { teams: "x" }, { teams: [null, 3, {}] }, 5, "x", { teams: [{ members: "x", checks: 4, needs_you: 7 }] }]) {
+    const v = m.buildView(s, [null, { login: 1 }, { status: 3 }], null, NOW, 900);
+    assert.equal(typeof v.empty, "boolean");
+    assert.ok(Array.isArray(v.columns));
+  }
+  assert.equal(m.buildView(null, [], none, NOW, 900).empty, true);
+  assert.equal(m.buildView(fx("empty"), [], none, NOW, 900).empty, true);
+  assert.throws(() => JSON.parse(readFileSync(new URL("../fixtures/half.json", import.meta.url), "utf8")));
 });
