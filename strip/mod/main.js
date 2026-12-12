@@ -14,11 +14,10 @@ export function pxFromSize(size) {
 }
 
 // Line slots for member rows in a block of height h (logical px). Header,
-// phase bar and feature line take ~50 px; a row ~16 px. Unknown height
-// (check, before the first layout) assumes the 104 px block: 4 slots.
-// Estimate until the Task 8 screenshot.
+// phase bar and feature line take ~58 px; a row ~21 px (measured at zoom 1).
+// Unknown height (check, before the first layout) assumes 2 slots.
 export function rowSlots(h) {
-  return typeof h === "number" && h > 0 ? Math.max(2, Math.floor((h - 50) / 16)) : 4;
+  return typeof h === "number" && h > 0 ? Math.max(2, Math.floor((h - 58) / 21)) : 2;
 }
 
 // Rows that fit plus how many are hidden; the "+N more" line takes a slot.

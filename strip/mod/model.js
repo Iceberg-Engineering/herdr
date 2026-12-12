@@ -85,6 +85,7 @@ function buildRows(t, needs, now) {
 
 function buildColumn(t, owner, here, now) {
   if (!isObj(t)) return null;
+  if (t.ended !== null && t.ended !== undefined) return null; // ended sessions only feed history
   const nn = isObj(t.needs_you) && (str(t.needs_you.member) !== "" || str(t.needs_you.question) !== "")
     ? { member: str(t.needs_you.member), question: str(t.needs_you.question) } : null;
   const checkObj = isObj(t.checks) ? t.checks : {};

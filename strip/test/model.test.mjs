@@ -360,3 +360,15 @@ for (const status of ["idle", "done"]) {
     assert.equal(d.text, 'needs you: "Which USB connector?"');
   });
 }
+
+test("ended teams get no column; active team in same project does", () => {
+  const s = fx("one-team");
+  const old = JSON.parse(JSON.stringify(s.teams[0]));
+  old.session_id = "old"; old.ended = NOW - 1000;
+  s.teams.push(old);
+  const v = m.buildView(s, [], none, NOW, 900);
+  assert.equal(v.columns.length, 1);
+  assert.notEqual(v.columns[0].key, "old");
+  assert.ok(m.findTeam(s, [], "old"));
+  assert.ok(m.buildDetail(old, [], NOW));
+});
