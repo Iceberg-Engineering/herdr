@@ -57,6 +57,36 @@ The hooks record team activity under `$XDG_STATE_HOME/herdr-teams`, or `~/.local
 
 Tokens count input, cache writes and output, not cache reads. Claude Code tokens are read from the session transcripts. Copilot CLI tokens are read from Copilot's session log, `~/.copilot/session-state/<session>/events.jsonl` (`$COPILOT_HOME` instead of `~/.copilot` when set): Börje gets the main agent's usage, each member the usage of its sub-agent runs.
 
+## Herdr strip
+
+A Herdr mod that shows your running teams as a strip of columns (phase, parts, checks, tokens, members and what they are doing), with a detail panel and a live feed per member. It reads the `status.json` the hooks write (see State).
+
+Install: run `python3 strip/install.py` from this repo (`--dry-run` shows what it would do). It copies the mod to `~/.config/herdr-app/mods/team/` and writes `~/.config/herdr-app/layouts/team.json`, a copy of the `main` layout with the strip added next to the tabs. It never touches `main.json`, and refuses to overwrite a `team.json` it did not write. Then switch to it:
+
+```
+herdr-app do layout.switch '{"name":"team"}'
+```
+
+Back to the normal layout: `herdr-app do layout.switch '{"name":"main"}'`, or press ctrl-alt-shift-escape.
+
+Update: run the installer again. Uninstall: switch back to `main`, then delete `~/.config/herdr-app/mods/team` and `~/.config/herdr-app/layouts/team.json`.
+
+### Sharing status with the team
+
+Off by default. To show teammates' columns (and let them see yours), set this in the project's `team/team.toml`, each of you in your own clone:
+
+```
+share_status = true
+```
+
+Status is pushed to the hidden ref `refs/team-status/<login>` on the repo's `origin` and the others' refs are fetched, about every 30 seconds while Herdr runs. It never touches your branches, working tree or index. Your status is shared only while Herdr is running with the strip; set `share_status` back to `false` (or end the team) and your ref is deleted.
+
+Shared per team: `project`, `feature`, `phase`, `parts` (total, done), `checks`, `needs_you` (member, question), `finish`, `tokens`, `started`, `last_event`, `started_by`, and `members` with `id`, `name`, `role`, `status`, `task`, `started`, `tokens`. Free text is scrubbed first: paths are cut to their file name, and URL credentials and secret-like tokens are replaced. Never shared: repo paths, branch, plan path, session ids, transcript paths, feed lines, models and runners, or anything else in `status.json`.
+
+Your login is taken from `gh` (`gh auth login` once); without it the local part of your git `user.email` is used. Everyone needs push access to the repo. If sharing fails, the strip shows a "sharing paused" note and `share-error.txt` in the state directory says why.
+
+Kristofer does the same: `python3 strip/install.py`, `share_status = true` in his clone's `team/team.toml`, and `gh auth login`.
+
 ## Releases
 
 Every plugin release adds an entry to `plugin/base/CHANGELOG.md` (even "No base changes."); its top heading must match the plugin version in both manifests.
