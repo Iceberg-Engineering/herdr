@@ -4,56 +4,56 @@
     "SessionStart": [
       {
         "type": "command",
-        "bash": "python3 -I \"${PLUGIN_ROOT}/bin/record.py\" --tool copilot || true",
+        "bash": "python3 -I \"${PLUGIN_ROOT}/bin/record.py\" --tool copilot --event SessionStart || true",
         "timeoutSec": 5
       }
     ],
     "UserPromptSubmit": [
       {
         "type": "command",
-        "bash": "python3 -I \"${PLUGIN_ROOT}/bin/record.py\" --tool copilot || true",
+        "bash": "python3 -I \"${PLUGIN_ROOT}/bin/record.py\" --tool copilot --event UserPromptSubmit || true",
         "timeoutSec": 5
       }
     ],
     "PreToolUse": [
       {
         "type": "command",
-        "bash": "python3 -I \"${PLUGIN_ROOT}/bin/record.py\" --tool copilot || true",
+        "bash": "python3 -I \"${PLUGIN_ROOT}/bin/record.py\" --tool copilot --event PreToolUse || true",
         "timeoutSec": 5
       }
     ],
     "SubagentStart": [
       {
         "type": "command",
-        "bash": "python3 -I \"${PLUGIN_ROOT}/bin/record.py\" --tool copilot || true",
+        "bash": "python3 -I \"${PLUGIN_ROOT}/bin/record.py\" --tool copilot --event SubagentStart || true",
         "timeoutSec": 5
       }
     ],
     "SubagentStop": [
       {
         "type": "command",
-        "bash": "python3 -I \"${PLUGIN_ROOT}/bin/record.py\" --tool copilot || true",
+        "bash": "python3 -I \"${PLUGIN_ROOT}/bin/record.py\" --tool copilot --event SubagentStop || true",
         "timeoutSec": 5
       }
     ],
     "Stop": [
       {
         "type": "command",
-        "bash": "python3 -I \"${PLUGIN_ROOT}/bin/record.py\" --tool copilot || true",
+        "bash": "python3 -I \"${PLUGIN_ROOT}/bin/record.py\" --tool copilot --event Stop || true",
         "timeoutSec": 5
       }
     ],
     "Notification": [
       {
         "type": "command",
-        "bash": "python3 -I \"${PLUGIN_ROOT}/bin/record.py\" --tool copilot || true",
+        "bash": "python3 -I \"${PLUGIN_ROOT}/bin/record.py\" --tool copilot --event Notification || true",
         "timeoutSec": 5
       }
     ],
     "SessionEnd": [
       {
         "type": "command",
-        "bash": "python3 -I \"${PLUGIN_ROOT}/bin/record.py\" --tool copilot || true",
+        "bash": "python3 -I \"${PLUGIN_ROOT}/bin/record.py\" --tool copilot --event SessionEnd || true",
         "timeoutSec": 5
       }
     ]

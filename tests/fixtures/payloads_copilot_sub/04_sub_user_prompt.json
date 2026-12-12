@@ -1,0 +1,1 @@
+{"agent_id": "sa1", "agent_type": "general-purpose", "cwd": "{repo}", "hook_event_name": "UserPromptSubmit", "parent_agent_id": "m1", "prompt": "Count the files in the repo root\nRead-only.", "session_id": "sa1", "timestamp": "2026-12-12T09:00:03.000Z"}

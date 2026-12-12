@@ -1,0 +1,1 @@
+{"agent_id": "sa1", "agent_type": "general-purpose", "cwd": "{repo}", "hook_event_name": "PreToolUse", "parent_agent_id": "m1", "session_id": "sa1", "timestamp": "2026-12-12T09:00:04.000Z", "toolName": "Bash", "toolArgs": "{\"command\": \"ls\"}"}

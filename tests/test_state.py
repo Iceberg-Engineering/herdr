@@ -476,8 +476,10 @@ class CopilotTests(StateBase):
         self.assertEqual(ev["agent_type"], "ulla")
         self.assertNotIn("transcript_path", ev)
         self.assertEqual(ev["tool_input"], {"command": "ls"})
-        kept = normalize({"agent_type": "custom", "agent_name": "ulla"}, "copilot")
-        self.assertEqual(kept["agent_type"], "custom")
+        kept = normalize({"agent_type": "kim", "agent_name": "ulla"}, "copilot")
+        self.assertEqual(kept["agent_type"], "kim")
+        generic = normalize({"agent_type": "custom", "agent_name": "ulla"}, "copilot")
+        self.assertEqual(generic["agent_type"], "ulla")
 
     def test_normalize_claude_untouched(self):
         ev = {"hook_event_name": "Stop", "session_id": "s1", "agent_name": "x",
@@ -538,6 +540,163 @@ class CopilotTests(StateBase):
         record(ev, NOW, self.sdir)
         s = self.session()
         self.assertEqual((s["main_type"], s["kind"]), (None, "session"))
+
+
+SUB_PAYLOADS = os.path.join(FIXTURES, "payloads_copilot_sub")
+SUB_RUN = [("01_session_start", "SessionStart"), ("02_user_prompt", "UserPromptSubmit"),
+           ("03_subagent_start", "SubagentStart"), ("04_sub_user_prompt", "UserPromptSubmit"),
+           ("05_sub_pre_tool", "PreToolUse"), ("06_subagent_stop", "SubagentStop")]
+
+
+class CopilotSubagentTests(StateBase):
+    """Copilot sub-agents fire hooks under their own session id (= agent_id)."""
+
+    def sub(self, name, repo, **overrides):
+        return payload(name, repo, payloads=SUB_PAYLOADS, **overrides)
+
+    def replay_sub(self, repo, steps=SUB_RUN, start=NOW):
+        for i, (name, event) in enumerate(steps):
+            self.assertTrue(record(self.sub(name, repo), start + i * 1000, self.sdir,
+                                   tool="copilot", event_name=event), name)
+
+    def sessions(self):
+        return sorted(os.listdir(os.path.join(self.sdir, "sessions")))
+
+    def test_one_team_with_sub_agent_run(self):
+        repo = self.repo()
+        self.replay_sub(repo)
+        self.assertEqual(self.sessions(), ["m1.json"])
+        s = self.session("m1")
+        self.assertEqual(set(s["runs"]), {"sa1"})
+        run = s["runs"]["sa1"]
+        self.assertEqual(run["type"], "ada")
+        self.assertEqual(run["status"], "done")
+        self.assertEqual(run["ended"], NOW + 5000)
+        self.assertEqual(run["step"], "running ls")
+        teams = build_snapshot(self.sdir, NOW + 10_000)["teams"]
+        self.assertEqual([t["session_id"] for t in teams], ["m1"])
+        ada = next(m for m in teams[0]["members"] if m["id"] == "ada")
+        self.assertEqual(ada["status"], "done")
+
+    def test_sub_agent_running_status_and_task(self):
+        repo = self.repo()
+        self.replay_sub(repo, SUB_RUN[:4])
+        run = self.session("m1")["runs"]["sa1"]
+        self.assertEqual(run["status"], "working")
+        self.assertEqual(run["task"], "Count the files in the repo root")
+
+    def test_sub_agent_prompt_keeps_parent_turn(self):
+        repo = self.repo()
+        self.replay_sub(repo, SUB_RUN[:3])
+        s = self.session("m1")
+        turn, main_status = s["main"]["turn_started_at"], s["main"]["status"]
+        s["pending"] = [{"tool_use_id": "t9", "subagent_type": "kim", "description": "x"}]
+        with open(os.path.join(self.sdir, "sessions", "m1.json"), "w", encoding="utf-8") as f:
+            json.dump(s, f)
+        record(self.sub("04_sub_user_prompt", repo), NOW + 9000, self.sdir, tool="copilot",
+               event_name="UserPromptSubmit")
+        s = self.session("m1")
+        self.assertEqual(s["main"]["turn_started_at"], turn)
+        self.assertEqual(s["main"]["status"], main_status)
+        self.assertEqual(len(s["pending"]), 1)
+
+    def test_payload_event_name_wins_over_flag(self):
+        repo = self.repo()
+        self.replay_sub(repo, SUB_RUN[:2])
+        record(self.sub("02_user_prompt", repo, hook_event_name="Stop"), NOW + 5000,
+               self.sdir, tool="copilot", event_name="UserPromptSubmit")
+        self.assertEqual(self.session("m1")["main"]["status"], "waiting")
+
+    def test_no_event_name_no_flag_changes_no_run(self):
+        repo = self.repo()
+        self.replay_sub(repo, SUB_RUN[:2])
+        record(self.sub("03_subagent_start", repo), NOW + 5000, self.sdir, tool="copilot")
+        self.assertEqual(self.session("m1")["runs"], {})
+
+    def test_nested_sub_agent_resolves_to_root(self):
+        repo = self.repo()
+        self.replay_sub(repo, SUB_RUN[:4])
+        record(self.sub("03_subagent_start", repo, agent_id="sa2", agentName="ulla",
+                        parent_agent_id="sa1", sessionId="sa1"),
+               NOW + 6000, self.sdir, tool="copilot", event_name="SubagentStart")
+        record(self.sub("05_sub_pre_tool", repo, agent_id="sa2", session_id="sa2",
+                        parent_agent_id="sa1"),
+               NOW + 7000, self.sdir, tool="copilot", event_name="PreToolUse")
+        self.assertEqual(self.sessions(), ["m1.json"])
+        s = self.session("m1")
+        self.assertEqual(set(s["runs"]), {"sa1", "sa2"})
+        self.assertEqual(s["runs"]["sa2"]["type"], "ulla")
+        self.assertEqual(s["runs"]["sa2"]["step"], "running ls")
+
+    def test_unknown_parent_keyed_by_parent_id(self):
+        repo = self.repo()
+        record(self.sub("04_sub_user_prompt", repo, parent_agent_id="m9"), NOW, self.sdir,
+               tool="copilot", event_name="UserPromptSubmit")
+        self.assertEqual(self.sessions(), ["m9.json"])
+        s = self.session("m9")
+        self.assertEqual(set(s["runs"]), {"sa1"})
+        self.assertNotIn("turn_started_at", s["main"])
+
+    def test_sub_agent_session_end_does_not_end_parent(self):
+        repo = self.repo()
+        self.replay_sub(repo, SUB_RUN[:4])
+        record(self.sub("04_sub_user_prompt", repo, hook_event_name="SessionEnd"),
+               NOW + 6000, self.sdir, tool="copilot")
+        s = self.session("m1")
+        self.assertIsNone(s["ended"])
+        self.assertIsNone(s["main"]["ended"])
+        self.assertEqual(s["runs"]["sa1"]["status"], "done")
+
+    def test_sub_agent_stop_does_not_touch_main(self):
+        repo = self.repo()
+        self.replay_sub(repo, SUB_RUN[:4])
+        record(self.sub("04_sub_user_prompt", repo, hook_event_name="Stop"),
+               NOW + 6000, self.sdir, tool="copilot")
+        s = self.session("m1")
+        self.assertEqual(s["main"]["status"], "working")
+
+    def test_generic_agent_type_uses_agent_name(self):
+        for generic in ("general-purpose", "custom", "agent"):
+            ev = normalize({"agent_type": generic, "agentName": "ada"}, "copilot")
+            self.assertEqual(ev["agent_type"], "ada", generic)
+        self.assertEqual(normalize({"agent_type": "kim", "agent_name": "ada"},
+                                   "copilot")["agent_type"], "kim")
+        self.assertEqual(normalize({"agent_type": "general-purpose"}, "copilot")["agent_type"],
+                         "general-purpose")
+
+    def test_generic_run_type_upgraded_by_name(self):
+        repo = self.repo()
+        self.replay_sub(repo, SUB_RUN[:2])
+        record(self.sub("04_sub_user_prompt", repo), NOW + 3000, self.sdir, tool="copilot",
+               event_name="UserPromptSubmit")
+        self.assertEqual(self.session("m1")["runs"]["sa1"]["type"], "general-purpose")
+        record(self.sub("03_subagent_start", repo), NOW + 4000, self.sdir, tool="copilot",
+               event_name="SubagentStart")
+        self.assertEqual(self.session("m1")["runs"]["sa1"]["type"], "ada")
+
+    def test_unprompted_empty_copilot_session_hidden(self):
+        repo = self.repo()
+        self.replay_sub(repo, SUB_RUN[:1])
+        record(self.sub("01_session_start", repo, session_id="manualtest"), NOW, self.sdir,
+               tool="copilot")
+        self.assertEqual(build_snapshot(self.sdir, NOW + 1000)["teams"], [])
+        self.replay_sub(repo, SUB_RUN[1:2], start=NOW + 2000)
+        teams = build_snapshot(self.sdir, NOW + 3000)["teams"]
+        self.assertEqual([t["session_id"] for t in teams], ["m1"])
+
+    def test_session_with_runs_shown_without_prompt(self):
+        repo = self.repo()
+        record(self.sub("04_sub_user_prompt", repo, parent_agent_id="m9"), NOW, self.sdir,
+               tool="copilot", event_name="UserPromptSubmit")
+        teams = build_snapshot(self.sdir, NOW + 1000)["teams"]
+        self.assertEqual([t["session_id"] for t in teams], ["m9"])
+
+    def test_initial_prompt_counts_as_prompt(self):
+        repo = self.repo()
+        record(self.sub("01_session_start", repo, initial_prompt="count files"), NOW,
+               self.sdir, tool="copilot")
+        teams = build_snapshot(self.sdir, NOW + 1000)["teams"]
+        self.assertEqual([t["session_id"] for t in teams], ["m1"])
 
 
 if __name__ == "__main__":
