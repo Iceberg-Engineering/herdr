@@ -267,6 +267,23 @@ class ShareTests(unittest.TestCase):
         self.assertEqual(git("--git-dir", self.origin, "for-each-ref", "refs/team-status"), "")
         self.assertTrue(self.error("linus").strip())
 
+    def test_share_drops_tampered_retire_login(self):
+        p = self.people["linus"]
+        self.share("linus")
+        path = os.path.join(p["state"], "share-state.json")
+        with open(path) as f:
+            st = json.load(f)
+        for v in st["pushed"].values():
+            v["retire"] = ["x/../../heads/main"]
+        with open(path, "w") as f:
+            json.dump(st, f)
+        self.share("linus")
+        self.assertEqual(self.pushes("linus"), 1)  # no delete push
+        with open(path) as f:
+            st = json.load(f)
+        for v in st["pushed"].values():
+            self.assertEqual(v.get("retire", []), [])
+
     def test_share_rejects_bad_logins(self):
         for bad in ("a..b", "linus.lock"):
             p = self.people["linus"]
