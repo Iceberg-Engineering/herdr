@@ -237,7 +237,7 @@ export default class Team extends View {
   }
 
   root() {
-    return v_flex().id("team-root").size_full().min_w(0).p(6)
+    return v_flex().id("team-root").size_full().min_w(0).px(6).py(3)
       .track_focus(this.h)
       .on_key_down((e, cx) => { if (e && e.key === "escape") this.back(cx); })
       .on_size_change((size, cx) => {
@@ -284,7 +284,7 @@ export default class Team extends View {
   column(c, t) {
     const edge = c.needsYou ? colors().needs : c.failed ? colors().failed : t.border;
     const col = v_flex().id("col-" + c.key).flex_none().w(c.w).h_full().min_h(0).overflow_hidden()
-      .gap(3).px(6).py(2).border_l(3).border_color(edge).rounded(3)
+      .gap(2).px(6).py(1).border_l(3).border_color(edge).rounded(3)
       .when(this.sel === c.key, (el) => el.bg(t.selected))
       .cursor_pointer().hover((s) => s.bg(t.hover))
       .on_click((_e, cx) => this.open(c, cx))
