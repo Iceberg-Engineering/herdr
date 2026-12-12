@@ -170,6 +170,9 @@ test("half-written status keeps last good", () => {
   assert.deepEqual(m.parseStatus('{"version":2,"teams":[]}', good), { version: 2, teams: [] });
   assert.equal(m.parseStatus(null, good), null);
   assert.equal(m.parseStatus("{bad", null), null);
+  // a read that threw (undefined) keeps the last good; an absent file (null) is empty
+  assert.equal(m.parseStatus(undefined, good), good);
+  assert.equal(m.parseStatus(null, good), null);
 });
 
 test("here folders", () => {
